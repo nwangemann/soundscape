@@ -88,6 +88,7 @@ const header = [
   padLeft('root', 7),
   padLeft('bpm', 7),
   padLeft('err', 7),
+  padLeft('beatF', 7),
   padLeft('time', 7),
 ].join('  ');
 console.log(`Analyzer: ${name}   Test set: ${values.set}/ (${rows.length} pieces)\n`);
@@ -103,6 +104,7 @@ for (const { id, score, analysisSeconds } of rows) {
       padLeft(percent(score.chords?.root), 7),
       padLeft(score.tempo ? score.tempo.estimate.toFixed(1) : '—', 7),
       padLeft(score.tempo ? percent(score.tempo.error) : '—', 7),
+      padLeft(percent(score.beats?.fMeasure), 7),
       padLeft(`${analysisSeconds.toFixed(2)}s`, 7),
     ].join('  '),
   );
@@ -112,7 +114,8 @@ const describe = (summary: Summary) =>
   [
     `key exact ${percent(summary.key?.exact)}, close ${percent(summary.key?.close)}, MIREX ${summary.key ? summary.key.mirex.toFixed(3) : '—'}`,
     `chords MajMin ${percent(summary.chords?.majMin)}, root ${percent(summary.chords?.root)}`,
-    `tempo within ${TEMPO_TOLERANCE * 100}% ${percent(summary.tempo?.correct)} (any octave ${percent(summary.tempo?.correctAnyOctave)}), mean error ${percent(summary.tempo?.meanError)}`,
+    `tempo within ${TEMPO_TOLERANCE * 100}% ${percent(summary.tempo?.correct)} (any octave ${percent(summary.tempo?.correctAnyOctave)}), mean error ${percent(summary.tempo?.meanError)} over ${summary.tempo?.pieces ?? 0} pieces with an audible beat`,
+    `beat F ${percent(summary.beats?.fMeasure)}`,
   ].join(' · ');
 
 const overall = summarize(rows.map((r) => r.score));

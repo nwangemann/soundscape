@@ -10,6 +10,7 @@ import {
   scoreChords,
   scoreKeys,
   scorePiece,
+  scoreBeats,
   scoreTempo,
   summarize,
 } from './metrics';
@@ -155,6 +156,26 @@ describe('scoreTempo', () => {
   });
 });
 
+describe('scoreBeats', () => {
+  const reference = [1, 2, 3, 4];
+  it('counts beats within 70 ms, each reference beat once', () => {
+    expect(scoreBeats(reference, [1.05, 2.06, 3, 4]).fMeasure).toBe(1);
+    expect(scoreBeats(reference, [1.08, 2, 3, 4]).recall).toBe(0.75);
+    expect(scoreBeats(reference, [1, 1.01, 2, 3, 4]).precision).toBe(0.8);
+  });
+
+  it('gives half precision for double tempo', () => {
+    const double = [1, 1.5, 2, 2.5, 3, 3.5, 4];
+    const score = scoreBeats(reference, double);
+    expect(score.recall).toBe(1);
+    expect(score.precision).toBeCloseTo(4 / 7, 9);
+  });
+
+  it('scores nothing as zero', () => {
+    expect(scoreBeats(reference, []).fMeasure).toBe(0);
+  });
+});
+
 describe('analyzers', () => {
   const silence = { samples: new Float32Array(10), sampleRate: 10 };
 
@@ -167,12 +188,22 @@ describe('analyzers', () => {
     expect(summary.key).toEqual({ mirex: 1, exact: 1, close: 1 });
     expect(summary.chords?.root).toBeCloseTo(1, 9);
     expect(summary.chords?.majMin).toBeCloseTo(1, 9);
-    expect(summary.tempo).toEqual({ correct: 1, correctAnyOctave: 1, meanError: 0 });
+    const audible = PIECES.filter((p) => expandPiece(p).beatAudible).length;
+    expect(summary.tempo).toEqual({
+      correct: 1,
+      correctAnyOctave: 1,
+      meanError: 0,
+      pieces: audible,
+    });
+    expect(summary.beats).toEqual({ fMeasure: 1, pieces: audible });
   });
 
-  it('core reports keys, so only keys are summarised for now', () => {
-    const truth = expandPiece(PIECES[0] as Piece);
-    const summary = summarize([scorePiece(truth, ANALYZERS.core(silence))]);
-    expect(Object.keys(summary)).toEqual(['pieces', 'key']);
+  it('does not score tempo or beats where the beat cannot be heard', () => {
+    const held = PIECES.find((p) => !expandPiece(p).beatAudible) as Piece;
+    const truth = expandPiece(held);
+    const score = scorePiece(truth, ANALYZERS.oracle(silence, truth));
+    expect(score.tempo).toBeUndefined();
+    expect(score.beats).toBeUndefined();
+    expect(score.key).toBeDefined();
   });
 });

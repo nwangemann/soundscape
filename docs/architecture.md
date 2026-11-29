@@ -11,10 +11,12 @@
 
 ## Core modules
 
-- `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. Detectors are added to it one at a time; so far it reports the key.
+- `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. Detectors are added to it one at a time; so far it reports the key, the tempo and the beat times.
 - `dsp.ts`: downsampling to 11–12 kHz (windowed-sinc low-pass, then every 2nd, 3rd or 4th sample), a Hann window and a radix-2 FFT.
 - `chroma.ts`: the chromagram. 0.34 s Hann frames every 85 ms; each note from C2 to B6 sums the FFT bins within half a semitone of it, and its amplitude (square root of its energy) is added to its pitch class.
 - `key.ts`: key detection, described below.
+- `onset.ts`: onset strength by spectral flux. 46 ms frames every 12 ms; each frame sums how much each log-magnitude bin rose since the last; a 1 s moving average is removed and the result scaled to unit variance.
+- `beat.ts`: tempo and beat tracking, described below.
 - `pitch.ts`: MIDI note ↔ frequency in equal temperament (A4 = 440 Hz by default), pitch class of a note or frequency, and pitch-class names. The synth uses it to render notes; chroma features use it to sort spectral energy into the twelve pitch classes.
 
 - `mode.ts`: the seven diatonic modes, their scales, and keys (`parseKey("D dorian")`).
@@ -32,14 +34,22 @@ Temperley's corpus profiles were measured as an alternative and lost: 74% exact 
 
 On the synthetic set it scores 92.2% exact and 99.6% close (MIREX 0.957). The misses: the secondary-dominant piece in C reads as G major, a fifth away; the modulations switch a few seconds late. A 4-minute 44.1 kHz song takes under a second in Node. These are clean synthetic recordings, so real music will score lower.
 
+## Tempo and beats
+
+1. Autocorrelate the onset envelope over lags from 40 to 240 BPM, weight each lag by a log-normal prior centred on 120 BPM with a width of one octave, and refine the peak by parabolic interpolation.
+2. Place beats by dynamic programming (Ellis 2007): each frame scores its onset strength plus the best score one beat earlier, penalised by how far that gap strays from the tempo's period; backtracking gives the beats. Beats before the first clear onset or after the last are dropped.
+3. Fit the final tempo as the slope of a straight line through beat number against beat time.
+
+On the synthetic set, tempo is within 4% on 11 of the 12 pieces with an audible beat, and within 4% at the right or a double/half tempo on all 12. Beat F-measure is 97.2%. The miss is a 76 BPM ballad of steady eighth notes, read at 152: a choice of metrical level where people tapping along disagree as well. Moving the prior's centre to fix it broke the 128 and 132 BPM pieces instead, so the standard 120 BPM prior stays. Analysis of a 4-minute 44.1 kHz song (key, tempo and beats) takes about 1.7 s in Node.
+
 ## Test set
 
 `npm run testset` renders 16 pieces into `testset/` (git-ignored, about 27 MB, 10 s): for each piece a mono 16-bit WAV at 22 050 Hz and a JSON file with the exact answers.
 
 - **Pieces** (`src/testset/pieces.ts`): cadences in major and minor, secondary dominants, pop loops (including a borrowed iv and chords every half bar), dorian, mixolydian and phrygian vamps, a pivot-chord modulation and a whole-step lift. 76–132 BPM, 4/4 and 3/4, 24–56 s each.
 - **Format**: a piece lists sections, each a key and a line of Roman numerals with optional lengths in beats (`"I vi ii:2 V7:2"`, default one bar).
-- **Ground truth** (`score.ts`): key segments, chords with start and end times, Harte label and the numeral as written, every beat and downbeat, tempo and metre. The music starts after 0.5 s of silence and ends with a 1.5 s tail.
-- **Arrangement** (`arrange.ts`): the bass plays the root in C2–B2; upper voices take the close-position inversion nearest the previous chord, in G3 upward. Textures are held chords, chords struck on every beat, or eighth-note arpeggios; some pieces add kick, snare and hi-hat. No note starts outside its chord, and only the 80 ms release rings into the next one.
+- **Ground truth** (`score.ts`): key segments, chords with start and end times, Harte label and the numeral as written, every beat and downbeat, tempo and metre. Pieces of held chords without drums are marked as having no audible beat (their only onsets are chord changes once a bar), and tempo and beats are not scored on them: 12 of the 16 pieces are. The music starts after 0.5 s of silence and ends with a 1.5 s tail.
+- **Arrangement** (`arrange.ts`): the bass plays the root in C2–B2; upper voices take the close-position inversion nearest the previous chord, in G3 upward. Textures are held chords, chords struck on every beat, or eighth-note arpeggios accented as a player would (downbeat, then beats, then off-beats); some pieces add kick, snare and hi-hat. No note starts outside its chord, and only the 80 ms release rings into the next one.
 - **Synth** (`synth.ts`): each note is ten slightly inharmonic, decaying harmonics; drums are shaped noise and a pitch-swept sine. Output is deterministic and peak-normalised.
 - **WAV** (`wav.ts`): writes 16-bit PCM; reads 16-bit PCM and 32-bit float, so the harness can load the set and other WAV files.
 
@@ -54,9 +64,10 @@ The metrics follow MIREX conventions so scores compare with published results:
 - **Key**: scored second by second over the music, so a modulation counts in proportion to its length. Modes are read as major or minor (lydian and mixolydian as major, the rest as minor). Reported as the share of time in exactly the right key, the share that is "close" (right key, a fifth either way, or the relative key), and the MIREX weighted score: exact 1, a fifth above 0.5, relative 0.3, parallel 0.2.
 - **Chords**: weighted chord symbol recall on the major/minor vocabulary ("MajMin"). Sevenths count as their triad; silence before and after the music is "N" and must be labelled as no chord; diminished, augmented and suspended reference chords are left out. Also reported: root accuracy over the whole file. Totals are weighted by duration.
 - **Tempo**: right if within 4% of the reference (the go/no-go threshold); double, half, triple and third tempo are reported separately as octave errors.
+- **Beats**: F-measure with a ±70 ms window, each reference beat matched at most once.
 - **Speed**: analysis time per minute of audio, projected to a 4-minute song.
 
-Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, tempo 12.5%. Current core: key exact 92.2%; chords and tempo not built yet.
+Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, tempo 12.5%. Current core: key exact 92.2%, tempo within 4% 91.7%, beat F 97.2%; chords not built yet.
 
 ## Testing
 

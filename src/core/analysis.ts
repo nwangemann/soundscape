@@ -1,6 +1,8 @@
 import type { Chord } from './chord.ts';
 import { chromagram } from './chroma.ts';
+import { estimateTempo, tempoFromBeats, trackBeats } from './beat.ts';
 import { trackKeys } from './key.ts';
+import { onsetEnvelope } from './onset.ts';
 import type { Mode } from './mode.ts';
 
 /** A stretch of audio in one key. A single global key is one segment covering the whole file. */
@@ -27,6 +29,8 @@ export interface Analysis {
   readonly chords?: readonly ChordEstimate[];
   /** Beats per minute. */
   readonly tempo?: number;
+  /** Beat times in seconds. */
+  readonly beats?: readonly number[];
 }
 
 /** Mono audio at its sample rate. */
@@ -35,8 +39,12 @@ export interface Audio {
   readonly sampleRate: number;
 }
 
-/** Analyse a recording. Detectors are added here one by one: so far, the key. */
+/** Analyse a recording. Detectors are added here one by one: so far key, tempo and beats. */
 export function analyze(audio: Audio): Analysis {
   const chroma = chromagram(audio);
-  return { keys: trackKeys(chroma) };
+  const onsets = onsetEnvelope(audio);
+  const rough = estimateTempo(onsets);
+  const beats = rough === undefined ? [] : trackBeats(onsets, rough);
+  const tempo = tempoFromBeats(beats) ?? rough;
+  return { keys: trackKeys(chroma), ...(tempo !== undefined && { tempo, beats }) };
 }

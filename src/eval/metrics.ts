@@ -230,20 +230,56 @@ export function scoreTempo(truth: GroundTruth, estimate: number): TempoScore {
   };
 }
 
+// ---------- Beats ----------
+
+/** A detected beat within this many seconds of a reference beat is a hit (the MIREX window). */
+export const BEAT_WINDOW = 0.07;
+
+export interface BeatScore {
+  readonly precision: number;
+  readonly recall: number;
+  /** Harmonic mean of precision and recall. */
+  readonly fMeasure: number;
+}
+
+/** Match detected beats to reference beats one to one, greedily in time, within ±70 ms. */
+export function scoreBeats(reference: readonly number[], estimate: readonly number[]): BeatScore {
+  let hits = 0;
+  let r = 0;
+  for (const beat of estimate) {
+    while (r < reference.length && (reference[r] ?? 0) < beat - BEAT_WINDOW) r++;
+    if (r < reference.length && Math.abs((reference[r] ?? 0) - beat) <= BEAT_WINDOW) {
+      hits++;
+      r++;
+    }
+  }
+  const precision = estimate.length === 0 ? 0 : hits / estimate.length;
+  const recall = reference.length === 0 ? 0 : hits / reference.length;
+  const fMeasure = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
+  return { precision, recall, fMeasure };
+}
+
 // ---------- One piece ----------
 
 export interface PieceScore {
   readonly key?: KeyScore;
   readonly chords?: ChordScore;
   readonly tempo?: TempoScore;
+  readonly beats?: BeatScore;
 }
 
-/** Score whatever parts an analysis provides; missing parts stay unscored. */
+/**
+ * Score whatever parts an analysis provides; missing parts stay unscored. Tempo and beats are only
+ * scored where the beat can be heard.
+ */
 export function scorePiece(truth: GroundTruth, analysis: Analysis): PieceScore {
   return {
     ...(analysis.keys && { key: scoreKeys(truth, analysis.keys) }),
     ...(analysis.chords && { chords: scoreChords(truth, analysis.chords) }),
-    ...(analysis.tempo !== undefined && { tempo: scoreTempo(truth, analysis.tempo) }),
+    ...(truth.beatAudible &&
+      analysis.tempo !== undefined && { tempo: scoreTempo(truth, analysis.tempo) }),
+    ...(truth.beatAudible &&
+      analysis.beats !== undefined && { beats: scoreBeats(truth.beats, analysis.beats) }),
   };
 }
 
@@ -257,7 +293,10 @@ export interface Summary {
     readonly correct: number;
     readonly correctAnyOctave: number;
     readonly meanError: number;
+    /** Pieces scored for tempo: those with an audible beat. */
+    readonly pieces: number;
   };
+  readonly beats?: { readonly fMeasure: number; readonly pieces: number };
 }
 
 function weighted<T>(items: T[], weight: (t: T) => number, value: (t: T) => number): number {
@@ -271,7 +310,8 @@ function mean<T>(items: T[], value: (t: T) => number): number {
 
 /**
  * Combine piece scores. Key and chord shares are weighted by duration, as MIREX does; tempo shares
- * are per piece. A part is summarised only if every piece has it.
+ * are per piece. Key and chords are summarised only if every piece has them; tempo and beats over
+ * the pieces that have them, since pieces without an audible beat are not scored for either.
  */
 export function summarize(scores: readonly PieceScore[]): Summary {
   const all = <T>(pick: (s: PieceScore) => T | undefined): T[] | undefined => {
@@ -281,7 +321,8 @@ export function summarize(scores: readonly PieceScore[]): Summary {
 
   const keys = all((s) => s.key);
   const chords = all((s) => s.chords);
-  const tempos = all((s) => s.tempo);
+  const tempos = scores.flatMap((s) => (s.tempo ? [s.tempo] : []));
+  const beats = scores.flatMap((s) => (s.beats ? [s.beats] : []));
   return {
     pieces: scores.length,
     ...(keys && {
@@ -317,12 +358,16 @@ export function summarize(scores: readonly PieceScore[]): Summary {
         ),
       },
     }),
-    ...(tempos && {
+    ...(tempos.length > 0 && {
       tempo: {
         correct: mean(tempos, (t) => (t.correct ? 1 : 0)),
         correctAnyOctave: mean(tempos, (t) => (t.correctAnyOctave ? 1 : 0)),
         meanError: mean(tempos, (t) => t.error),
+        pieces: tempos.length,
       },
+    }),
+    ...(beats.length > 0 && {
+      beats: { fMeasure: mean(beats, (b) => b.fMeasure), pieces: beats.length },
     }),
   };
 }

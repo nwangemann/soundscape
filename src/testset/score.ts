@@ -56,6 +56,12 @@ export interface GroundTruth {
   readonly style: Style;
   readonly bpm: number;
   readonly beatsPerBar: number;
+  /**
+   * Whether the beat can be heard: false for held chords without drums, where the only onsets are
+   * chord changes once a bar, so no listener or detector could know the tempo. Tempo and beats
+   * are not scored on such pieces.
+   */
+  readonly beatAudible: boolean;
   readonly duration: number;
   readonly beats: readonly number[];
   readonly downbeats: readonly number[];
@@ -113,6 +119,7 @@ export function expandPiece(piece: Piece): GroundTruth {
     style: piece.style,
     bpm: piece.bpm,
     beatsPerBar: piece.beatsPerBar,
+    beatAudible: piece.texture !== 'block' || piece.drums,
     duration: LEAD_IN_SECONDS + beat * beatSeconds + TAIL_SECONDS,
     beats,
     downbeats: beats.filter((_, i) => i % piece.beatsPerBar === 0),

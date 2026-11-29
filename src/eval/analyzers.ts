@@ -17,6 +17,7 @@ export const ANALYZERS = {
       chord: { root, quality },
     })),
     tempo: truth.bpm,
+    beats: truth.beats,
   }),
 
   /** Always C major, a C chord and 120 BPM: the floor any detector has to beat. */

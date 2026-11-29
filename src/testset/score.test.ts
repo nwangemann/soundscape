@@ -49,6 +49,12 @@ describe('expandPiece', () => {
     ]);
   });
 
+  it('marks held chords without drums as having no audible beat', () => {
+    expect(expandPiece(piece({})).beatAudible).toBe(false);
+    expect(expandPiece(piece({ drums: true })).beatAudible).toBe(true);
+    expect(expandPiece(piece({ texture: 'pulse' })).beatAudible).toBe(true);
+  });
+
   it('rejects bad chord lengths', () => {
     expect(() => expandPiece(piece({ sections: [{ key: 'C major', chords: 'I:0' }] }))).toThrow(
       RangeError,

@@ -98,7 +98,9 @@ export function arrange(piece: Piece, truth: GroundTruth): Arrangement {
           const start = chord.start + i * step;
           const midi = pattern[i % pattern.length] ?? VOICING_FLOOR;
           const duration = Math.min(2 * step, chord.end - start);
-          notes.push({ start, duration, midi, velocity: i === 0 ? 0.85 : 0.65 });
+          // Players lean on the beat: downbeat strongest, then the other beats, then the off-beats.
+          const velocity = isDownbeat(truth, start) ? 0.9 : i % 2 === 0 ? 0.7 : 0.45;
+          notes.push({ start, duration, midi, velocity });
         }
         break;
       }
