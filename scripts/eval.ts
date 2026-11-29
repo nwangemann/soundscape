@@ -1,0 +1,153 @@
+// Score an analyzer on the rendered test set: key, chords (MajMin WCSR), tempo, and speed.
+// Usage: npm run eval [-- --analyzer core|oracle|constant] [--set testset] [--json results.json]
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import type { Audio } from '../src/core/analysis.ts';
+import { ANALYZERS, type AnalyzerName } from '../src/eval/analyzers.ts';
+import {
+  scorePiece,
+  summarize,
+  TEMPO_TOLERANCE,
+  type PieceScore,
+  type Summary,
+} from '../src/eval/metrics.ts';
+import type { GroundTruth } from '../src/testset/score.ts';
+import { decodeWav } from '../src/testset/wav.ts';
+
+const { values } = parseArgs({
+  options: {
+    analyzer: { type: 'string', default: 'core' },
+    set: { type: 'string', default: 'testset' },
+    json: { type: 'string' },
+  },
+});
+const name = values.analyzer;
+if (!(name in ANALYZERS)) {
+  console.error(`Unknown analyzer "${name}". Choose one of: ${Object.keys(ANALYZERS).join(', ')}`);
+  process.exit(1);
+}
+const analyzer = ANALYZERS[name as AnalyzerName];
+const indexPath = join(values.set, 'index.json');
+if (!existsSync(indexPath)) {
+  console.error(`No test set at ${values.set}/. Run "npm run testset" first.`);
+  process.exit(1);
+}
+
+interface IndexEntry {
+  id: string;
+  audio: string;
+  truth: string;
+}
+const index = JSON.parse(readFileSync(indexPath, 'utf8')) as { pieces: IndexEntry[] };
+
+/** Mix all channels down to mono. */
+function loadAudio(path: string): Audio {
+  const { sampleRate, channels } = decodeWav(readFileSync(path));
+  const length = channels[0]?.length ?? 0;
+  const samples = new Float32Array(length);
+  for (const channel of channels) {
+    for (let i = 0; i < length; i++)
+      samples[i] = (samples[i] ?? 0) + (channel[i] ?? 0) / channels.length;
+  }
+  return { samples, sampleRate };
+}
+
+const percent = (x: number | undefined) => (x === undefined ? '—' : `${(100 * x).toFixed(1)}%`);
+const pad = (text: string, width: number) => text.padEnd(width);
+const padLeft = (text: string, width: number) => text.padStart(width);
+
+const rows: {
+  id: string;
+  style: string;
+  score: PieceScore;
+  audioSeconds: number;
+  analysisSeconds: number;
+}[] = [];
+for (const entry of index.pieces) {
+  const truth = JSON.parse(readFileSync(join(values.set, entry.truth), 'utf8')) as GroundTruth;
+  const audio = loadAudio(join(values.set, entry.audio));
+  const started = performance.now();
+  const analysis = analyzer(audio, truth);
+  const analysisSeconds = (performance.now() - started) / 1000;
+  rows.push({
+    id: entry.id,
+    style: truth.style,
+    score: scorePiece(truth, analysis),
+    audioSeconds: audio.samples.length / audio.sampleRate,
+    analysisSeconds,
+  });
+}
+
+const widthId = Math.max(...rows.map((r) => r.id.length), 5);
+const header = [
+  pad('piece', widthId),
+  padLeft('key', 7),
+  padLeft('mirex', 7),
+  padLeft('majmin', 7),
+  padLeft('root', 7),
+  padLeft('bpm', 7),
+  padLeft('err', 7),
+  padLeft('time', 7),
+].join('  ');
+console.log(`Analyzer: ${name}   Test set: ${values.set}/ (${rows.length} pieces)\n`);
+console.log(header);
+console.log('-'.repeat(header.length));
+for (const { id, score, analysisSeconds } of rows) {
+  console.log(
+    [
+      pad(id, widthId),
+      padLeft(percent(score.key?.exact), 7),
+      padLeft(score.key ? score.key.mirex.toFixed(2) : '—', 7),
+      padLeft(percent(score.chords?.majMin), 7),
+      padLeft(percent(score.chords?.root), 7),
+      padLeft(score.tempo ? score.tempo.estimate.toFixed(1) : '—', 7),
+      padLeft(score.tempo ? percent(score.tempo.error) : '—', 7),
+      padLeft(`${analysisSeconds.toFixed(2)}s`, 7),
+    ].join('  '),
+  );
+}
+
+const describe = (summary: Summary) =>
+  [
+    `key exact ${percent(summary.key?.exact)}, close ${percent(summary.key?.close)}, MIREX ${summary.key ? summary.key.mirex.toFixed(3) : '—'}`,
+    `chords MajMin ${percent(summary.chords?.majMin)}, root ${percent(summary.chords?.root)}`,
+    `tempo within ${TEMPO_TOLERANCE * 100}% ${percent(summary.tempo?.correct)} (any octave ${percent(summary.tempo?.correctAnyOctave)}), mean error ${percent(summary.tempo?.meanError)}`,
+  ].join(' · ');
+
+const overall = summarize(rows.map((r) => r.score));
+console.log('\nBy style');
+const styles = [...new Set(rows.map((r) => r.style))];
+const byStyle = Object.fromEntries(
+  styles.map((style) => [
+    style,
+    summarize(rows.filter((r) => r.style === style).map((r) => r.score)),
+  ]),
+);
+for (const style of styles) {
+  const summary = byStyle[style];
+  if (summary) console.log(`  ${pad(style, 20)} ${describe(summary)}`);
+}
+
+const audioMinutes = rows.reduce((sum, r) => sum + r.audioSeconds, 0) / 60;
+const analysisTotal = rows.reduce((sum, r) => sum + r.analysisSeconds, 0);
+const perFourMinutes = (analysisTotal / audioMinutes) * 4;
+console.log(`\nOverall  ${describe(overall)}`);
+console.log(
+  `Speed    ${analysisTotal.toFixed(2)} s for ${audioMinutes.toFixed(1)} min of audio → ${perFourMinutes.toFixed(2)} s per 4-minute song`,
+);
+console.log(
+  '\nGate (on real recordings, M0.7): key exact ≥ 70%, close ≥ 85% · MajMin ≥ 60% · tempo within 4% · < 20 s per 4-minute song',
+);
+
+if (values.json) {
+  const report = {
+    analyzer: name,
+    overall,
+    byStyle,
+    speed: { audioMinutes, analysisSeconds: analysisTotal, perFourMinutes },
+    pieces: rows,
+  };
+  writeFileSync(values.json, `${JSON.stringify(report, null, 2)}\n`);
+  console.log(`Wrote ${values.json}`);
+}

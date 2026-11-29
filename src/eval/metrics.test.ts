@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'vitest';
+import { PIECES } from '../testset/pieces';
+import { expandPiece, type GroundTruth, type Piece } from '../testset/score';
+import { ANALYZERS } from './analyzers';
+import {
+  keyRelation,
+  majMin,
+  majorOrMinor,
+  overlay,
+  scoreChords,
+  scoreKeys,
+  scorePiece,
+  scoreTempo,
+  summarize,
+} from './metrics';
+
+const truthOf = (sections: Piece['sections'], bpm = 120): GroundTruth =>
+  expandPiece({
+    id: 't',
+    title: 't',
+    style: 'pop',
+    bpm,
+    beatsPerBar: 4,
+    texture: 'block',
+    drums: false,
+    sections,
+  });
+
+describe('overlay', () => {
+  it('visits each stretch where both lists are constant', () => {
+    const seen: [number, string | undefined, string | undefined][] = [];
+    overlay(
+      [{ start: 0, end: 2, value: 'a' }],
+      [
+        { start: 1, end: 3, value: 'x' },
+        { start: 3, end: 4, value: 'y' },
+      ],
+      0,
+      4,
+      (length, a, b) => seen.push([length, a, b]),
+    );
+    expect(seen).toEqual([
+      [1, 'a', undefined],
+      [1, 'a', 'x'],
+      [1, undefined, 'x'],
+      [1, undefined, 'y'],
+    ]);
+  });
+});
+
+describe('keyRelation', () => {
+  const C = { tonic: 0, mode: 'major' as const };
+  const a = { tonic: 9, mode: 'minor' as const };
+  it('names MIREX relations', () => {
+    expect(keyRelation(C, C)).toBe('exact');
+    expect(keyRelation(C, { tonic: 7, mode: 'major' })).toBe('fifth-above');
+    expect(keyRelation(C, { tonic: 5, mode: 'major' })).toBe('fifth-below');
+    expect(keyRelation(C, a)).toBe('relative');
+    expect(keyRelation(a, C)).toBe('relative');
+    expect(keyRelation(C, { tonic: 0, mode: 'minor' })).toBe('parallel');
+    expect(keyRelation(C, { tonic: 2, mode: 'major' })).toBe('other');
+    expect(keyRelation(C, { tonic: 4, mode: 'minor' })).toBe('other');
+    expect(keyRelation(C, undefined)).toBe('missing');
+  });
+
+  it('reads modes as major or minor', () => {
+    expect(majorOrMinor('mixolydian')).toBe('major');
+    expect(majorOrMinor('lydian')).toBe('major');
+    expect(majorOrMinor('dorian')).toBe('minor');
+    expect(majorOrMinor('phrygian')).toBe('minor');
+  });
+});
+
+describe('scoreKeys', () => {
+  it('weights by time across a modulation', () => {
+    const truth = truthOf([
+      { key: 'C major', chords: 'I', repeat: 3 },
+      { key: 'G major', chords: 'I' },
+    ]);
+    const score = scoreKeys(truth, [{ start: 0, end: truth.duration, tonic: 0, mode: 'major' }]);
+    expect(score.seconds).toBeCloseTo(8, 9);
+    expect(score.exact).toBeCloseTo(0.75, 9);
+    // The last bar is in G; C is a fifth below, which counts as close but scores 0 in MIREX.
+    expect(score.close).toBeCloseTo(1, 9);
+    expect(score.mirex).toBeCloseTo(0.75, 9);
+  });
+
+  it('scores time without an estimate as missing', () => {
+    const truth = truthOf([{ key: 'A minor', chords: 'i i' }]);
+    const score = scoreKeys(truth, [{ start: 0, end: 2.5, tonic: 9, mode: 'minor' }]);
+    expect(score.exact).toBeCloseTo(0.5, 9);
+    expect(score.relations.missing).toBeCloseTo(2, 9);
+  });
+
+  it('counts a mixolydian piece read as its major key as exact', () => {
+    const truth = truthOf([{ key: 'G mixolydian', chords: 'I VII' }]);
+    const score = scoreKeys(truth, [{ start: 0, end: 99, tonic: 7, mode: 'major' }]);
+    expect(score.exact).toBe(1);
+  });
+});
+
+describe('majMin', () => {
+  it('reduces sevenths to their triad and drops other chords', () => {
+    expect(majMin({ root: 7, quality: '7' })).toBe('7:maj');
+    expect(majMin({ root: 2, quality: 'min7' })).toBe('2:min');
+    expect(majMin({ root: 0, quality: 'maj7' })).toBe('0:maj');
+    expect(majMin({ root: 11, quality: 'dim' })).toBeUndefined();
+    expect(majMin({ root: 0, quality: 'sus4' })).toBeUndefined();
+    expect(majMin(null)).toBe('N');
+  });
+});
+
+describe('scoreChords', () => {
+  const truth = truthOf([{ key: 'C major', chords: 'I V7 vii° I' }]);
+  // Lead-in 0.5 s, four 2 s bars, tail 1.5 s: 10 s in all, of which 2 s (vii°) is out of vocabulary.
+
+  it('scores a perfect estimate, with silence as N, at 100%', () => {
+    const chords = [
+      { start: 0, end: 0.5, chord: null },
+      ...truth.chords.map((c) => ({ start: c.start, end: c.end, chord: c })),
+    ];
+    const score = scoreChords(truth, chords);
+    expect(score.majMin).toBe(1);
+    expect(score.root).toBe(1);
+    expect(score.excluded).toBeCloseTo(2, 9);
+    expect(score.seconds).toBeCloseTo(8, 9);
+  });
+
+  it('accepts a triad for a seventh and treats uncovered time as N', () => {
+    const score = scoreChords(truth, [
+      { start: 0.5, end: 2.5, chord: { root: 0, quality: 'maj' } },
+      { start: 2.5, end: 4.5, chord: { root: 7, quality: 'maj' } },
+    ]);
+    // Right: lead-in (N) 0.5 + C 2 + G 2 + tail (N) 1.5 = 6 of 8 scored seconds; the last C is missed.
+    expect(score.majMin).toBeCloseTo(6 / 8, 9);
+  });
+
+  it('gives root credit when only the quality is wrong', () => {
+    const score = scoreChords(truth, [{ start: 0, end: 10, chord: { root: 0, quality: 'min' } }]);
+    expect(score.majMin).toBe(0);
+    expect(score.root).toBeCloseTo(4 / 10, 9);
+  });
+});
+
+describe('scoreTempo', () => {
+  const truth = truthOf([{ key: 'C major', chords: 'I' }], 100);
+  it('allows 4% and reports octave errors separately', () => {
+    expect(scoreTempo(truth, 103.9).correct).toBe(true);
+    expect(scoreTempo(truth, 104.1).correct).toBe(false);
+    expect(scoreTempo(truth, 200).correct).toBe(false);
+    expect(scoreTempo(truth, 200).correctAnyOctave).toBe(true);
+    expect(scoreTempo(truth, 50).correctAnyOctave).toBe(true);
+    expect(scoreTempo(truth, 150).correctAnyOctave).toBe(false);
+    expect(scoreTempo(truth, 90).error).toBeCloseTo(0.1, 9);
+  });
+});
+
+describe('analyzers', () => {
+  const silence = { samples: new Float32Array(10), sampleRate: 10 };
+
+  it('the oracle scores 100% on every piece', () => {
+    const scores = PIECES.map((p) => {
+      const truth = expandPiece(p);
+      return scorePiece(truth, ANALYZERS.oracle(silence, truth));
+    });
+    const summary = summarize(scores);
+    expect(summary.key).toEqual({ mirex: 1, exact: 1, close: 1 });
+    expect(summary.chords?.root).toBeCloseTo(1, 9);
+    expect(summary.chords?.majMin).toBeCloseTo(1, 9);
+    expect(summary.tempo).toEqual({ correct: 1, correctAnyOctave: 1, meanError: 0 });
+  });
+
+  it('core reports nothing yet, so nothing is summarised', () => {
+    const truth = expandPiece(PIECES[0] as Piece);
+    const summary = summarize([scorePiece(truth, ANALYZERS.core(silence))]);
+    expect(summary).toEqual({ pieces: 1 });
+  });
+});

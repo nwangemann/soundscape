@@ -1,0 +1,328 @@
+import type { Analysis, ChordEstimate, KeyEstimate } from '../core/analysis.ts';
+import type { Chord } from '../core/chord.ts';
+import type { Mode } from '../core/mode.ts';
+import { pitchClass } from '../core/pitch.ts';
+import type { GroundTruth } from '../testset/score.ts';
+
+interface Span<T> {
+  readonly start: number;
+  readonly end: number;
+  readonly value: T;
+}
+
+/**
+ * Walk the time from `from` to `to` in pieces where both span lists are constant, calling `visit`
+ * with each piece's length and the value of each list there (undefined where a list has a gap).
+ */
+export function overlay<A, B>(
+  a: readonly Span<A>[],
+  b: readonly Span<B>[],
+  from: number,
+  to: number,
+  visit: (length: number, a: A | undefined, b: B | undefined) => void,
+): void {
+  const cuts = new Set([from, to]);
+  for (const s of [...a, ...b]) {
+    for (const t of [s.start, s.end]) if (t > from && t < to) cuts.add(t);
+  }
+  const times = [...cuts].toSorted((x, y) => x - y);
+  const at = <T>(spans: readonly Span<T>[], t: number) =>
+    spans.find((s) => s.start <= t && t < s.end)?.value;
+  for (let i = 0; i + 1 < times.length; i++) {
+    const start = times[i] ?? 0;
+    const end = times[i + 1] ?? 0;
+    const middle = (start + end) / 2;
+    visit(end - start, at(a, middle), at(b, middle));
+  }
+}
+
+// ---------- Key ----------
+
+export type KeyRelation =
+  'exact' | 'fifth-above' | 'fifth-below' | 'relative' | 'parallel' | 'other' | 'missing';
+
+/** Major or minor for scoring: lydian and mixolydian count as major, the other modes as minor. */
+export function majorOrMinor(mode: Mode): 'major' | 'minor' {
+  return mode === 'major' || mode === 'lydian' || mode === 'mixolydian' ? 'major' : 'minor';
+}
+
+interface SimpleKey {
+  readonly tonic: number;
+  readonly mode: 'major' | 'minor';
+}
+
+/** How an estimated key relates to the reference key. */
+export function keyRelation(reference: SimpleKey, estimate: SimpleKey | undefined): KeyRelation {
+  if (estimate === undefined) return 'missing';
+  const up = pitchClass(estimate.tonic - reference.tonic);
+  if (estimate.mode === reference.mode) {
+    if (up === 0) return 'exact';
+    if (up === 7) return 'fifth-above';
+    if (up === 5) return 'fifth-below';
+    return 'other';
+  }
+  if (up === 0) return 'parallel';
+  if (reference.mode === 'major' ? up === 9 : up === 3) return 'relative';
+  return 'other';
+}
+
+/** MIREX key weights: exact 1, a fifth above 0.5, relative 0.3, parallel 0.2, anything else 0. */
+export const MIREX_KEY_WEIGHT: Readonly<Record<KeyRelation, number>> = {
+  exact: 1,
+  'fifth-above': 0.5,
+  'fifth-below': 0,
+  relative: 0.3,
+  parallel: 0.2,
+  other: 0,
+  missing: 0,
+};
+
+const CLOSE: ReadonlySet<KeyRelation> = new Set([
+  'exact',
+  'fifth-above',
+  'fifth-below',
+  'relative',
+]);
+
+export interface KeyScore {
+  /** Seconds of music scored (the span of the reference keys). */
+  readonly seconds: number;
+  /** Time-weighted MIREX score, 0–1. */
+  readonly mirex: number;
+  /** Share of time in exactly the right key. */
+  readonly exact: number;
+  /** Share of time in the right key, a fifth either way, or the relative key. */
+  readonly close: number;
+  readonly relations: Readonly<Partial<Record<KeyRelation, number>>>;
+}
+
+function simple(k: { tonic: number; mode: Mode }): SimpleKey {
+  return { tonic: k.tonic, mode: majorOrMinor(k.mode) };
+}
+
+/** Score estimated keys against the reference, second by second, in major/minor terms. */
+export function scoreKeys(truth: GroundTruth, estimates: readonly KeyEstimate[]): KeyScore {
+  const reference = truth.keys.map((k) => ({ start: k.start, end: k.end, value: simple(k) }));
+  const estimated = estimates.map((k) => ({ start: k.start, end: k.end, value: simple(k) }));
+  const from = truth.keys[0]?.start ?? 0;
+  const to = truth.keys.at(-1)?.end ?? 0;
+
+  const relations: Partial<Record<KeyRelation, number>> = {};
+  let seconds = 0;
+  overlay(reference, estimated, from, to, (length, ref, est) => {
+    if (ref === undefined) return;
+    const relation = keyRelation(ref, est);
+    relations[relation] = (relations[relation] ?? 0) + length;
+    seconds += length;
+  });
+  const share = (pick: (r: KeyRelation) => number) =>
+    seconds === 0
+      ? 0
+      : Object.entries(relations).reduce((sum, [r, t]) => sum + pick(r as KeyRelation) * t, 0) /
+        seconds;
+  return {
+    seconds,
+    mirex: share((r) => MIREX_KEY_WEIGHT[r]),
+    exact: share((r) => (r === 'exact' ? 1 : 0)),
+    close: share((r) => (CLOSE.has(r) ? 1 : 0)),
+    relations,
+  };
+}
+
+// ---------- Chords ----------
+
+/**
+ * Reduce a chord to the major/minor vocabulary the way MIREX "MajMin" does: triads and sevenths
+ * built on a major or minor triad keep their root and third; "N" stays "N"; anything else
+ * (diminished, augmented, suspended) is outside the vocabulary.
+ */
+export function majMin(chord: Chord | null): string | undefined {
+  if (chord === null) return 'N';
+  switch (chord.quality) {
+    case 'maj':
+    case '7':
+    case 'maj7':
+      return `${chord.root}:maj`;
+    case 'min':
+    case 'min7':
+      return `${chord.root}:min`;
+    default:
+      return undefined;
+  }
+}
+
+export interface ChordScore {
+  /** Seconds where the reference chord is in the major/minor vocabulary (including "N"). */
+  readonly seconds: number;
+  /** Weighted chord symbol recall on major/minor: share of those seconds labelled correctly. */
+  readonly majMin: number;
+  /** Share of all seconds with the right root (or "N" where there is no chord). */
+  readonly root: number;
+  /** Seconds where the reference is outside the vocabulary and so not scored for majMin. */
+  readonly excluded: number;
+}
+
+/** Reference chords as spans over the whole file, with "N" before, between gaps and after. */
+function referenceChords(truth: GroundTruth): Span<Chord | null>[] {
+  const spans: Span<Chord | null>[] = [];
+  let time = 0;
+  for (const c of truth.chords) {
+    if (c.start > time) spans.push({ start: time, end: c.start, value: null });
+    spans.push({ start: c.start, end: c.end, value: { root: c.root, quality: c.quality } });
+    time = c.end;
+  }
+  if (truth.duration > time) spans.push({ start: time, end: truth.duration, value: null });
+  return spans;
+}
+
+/** Score estimated chords over the whole file; time the estimate leaves uncovered counts as "N". */
+export function scoreChords(truth: GroundTruth, estimates: readonly ChordEstimate[]): ChordScore {
+  const estimated = estimates.map((c) => ({ start: c.start, end: c.end, value: c.chord }));
+  let seconds = 0;
+  let correct = 0;
+  let rootCorrect = 0;
+  let excluded = 0;
+  overlay(referenceChords(truth), estimated, 0, truth.duration, (length, ref, est) => {
+    const reference = ref ?? null;
+    const estimate = est ?? null;
+    if (reference === null ? estimate === null : reference.root === estimate?.root) {
+      rootCorrect += length;
+    }
+    const wanted = majMin(reference);
+    if (wanted === undefined) {
+      excluded += length;
+      return;
+    }
+    seconds += length;
+    if (majMin(estimate) === wanted) correct += length;
+  });
+  return {
+    seconds,
+    majMin: seconds === 0 ? 0 : correct / seconds,
+    root: truth.duration === 0 ? 0 : rootCorrect / truth.duration,
+    excluded,
+  };
+}
+
+// ---------- Tempo ----------
+
+/** Allowed relative tempo error for a tempo to count as right (the go/no-go gate uses 4%). */
+export const TEMPO_TOLERANCE = 0.04;
+
+export interface TempoScore {
+  readonly estimate: number;
+  /** |estimate − reference| / reference. */
+  readonly error: number;
+  readonly correct: boolean;
+  /** Right within the tolerance at the reference tempo, or at double, half, triple or a third of it. */
+  readonly correctAnyOctave: boolean;
+}
+
+export function scoreTempo(truth: GroundTruth, estimate: number): TempoScore {
+  const error = Math.abs(estimate - truth.bpm) / truth.bpm;
+  const near = (factor: number) =>
+    Math.abs(estimate - truth.bpm * factor) / (truth.bpm * factor) <= TEMPO_TOLERANCE;
+  return {
+    estimate,
+    error,
+    correct: error <= TEMPO_TOLERANCE,
+    correctAnyOctave: [1, 2, 0.5, 3, 1 / 3].some(near),
+  };
+}
+
+// ---------- One piece ----------
+
+export interface PieceScore {
+  readonly key?: KeyScore;
+  readonly chords?: ChordScore;
+  readonly tempo?: TempoScore;
+}
+
+/** Score whatever parts an analysis provides; missing parts stay unscored. */
+export function scorePiece(truth: GroundTruth, analysis: Analysis): PieceScore {
+  return {
+    ...(analysis.keys && { key: scoreKeys(truth, analysis.keys) }),
+    ...(analysis.chords && { chords: scoreChords(truth, analysis.chords) }),
+    ...(analysis.tempo !== undefined && { tempo: scoreTempo(truth, analysis.tempo) }),
+  };
+}
+
+// ---------- The whole set ----------
+
+export interface Summary {
+  readonly pieces: number;
+  readonly key?: { readonly mirex: number; readonly exact: number; readonly close: number };
+  readonly chords?: { readonly majMin: number; readonly root: number };
+  readonly tempo?: {
+    readonly correct: number;
+    readonly correctAnyOctave: number;
+    readonly meanError: number;
+  };
+}
+
+function weighted<T>(items: T[], weight: (t: T) => number, value: (t: T) => number): number {
+  const total = items.reduce((sum, t) => sum + weight(t), 0);
+  return total === 0 ? 0 : items.reduce((sum, t) => sum + weight(t) * value(t), 0) / total;
+}
+
+function mean<T>(items: T[], value: (t: T) => number): number {
+  return items.reduce((sum, t) => sum + value(t), 0) / items.length;
+}
+
+/**
+ * Combine piece scores. Key and chord shares are weighted by duration, as MIREX does; tempo shares
+ * are per piece. A part is summarised only if every piece has it.
+ */
+export function summarize(scores: readonly PieceScore[]): Summary {
+  const all = <T>(pick: (s: PieceScore) => T | undefined): T[] | undefined => {
+    const values = scores.map(pick);
+    return values.every((v) => v !== undefined) && values.length > 0 ? (values as T[]) : undefined;
+  };
+
+  const keys = all((s) => s.key);
+  const chords = all((s) => s.chords);
+  const tempos = all((s) => s.tempo);
+  return {
+    pieces: scores.length,
+    ...(keys && {
+      key: {
+        mirex: weighted(
+          keys,
+          (k) => k.seconds,
+          (k) => k.mirex,
+        ),
+        exact: weighted(
+          keys,
+          (k) => k.seconds,
+          (k) => k.exact,
+        ),
+        close: weighted(
+          keys,
+          (k) => k.seconds,
+          (k) => k.close,
+        ),
+      },
+    }),
+    ...(chords && {
+      chords: {
+        majMin: weighted(
+          chords,
+          (c) => c.seconds,
+          (c) => c.majMin,
+        ),
+        root: weighted(
+          chords,
+          (c) => c.seconds + c.excluded,
+          (c) => c.root,
+        ),
+      },
+    }),
+    ...(tempos && {
+      tempo: {
+        correct: mean(tempos, (t) => (t.correct ? 1 : 0)),
+        correctAnyOctave: mean(tempos, (t) => (t.correctAnyOctave ? 1 : 0)),
+        meanError: mean(tempos, (t) => t.error),
+      },
+    }),
+  };
+}
