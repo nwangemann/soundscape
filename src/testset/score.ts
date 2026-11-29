@@ -1,0 +1,122 @@
+import { chordLabel, type ChordQuality } from '../core/chord.ts';
+import { parseKey, type Mode } from '../core/mode.ts';
+import { parseRoman } from '../core/roman.ts';
+
+export type Style = 'common-practice' | 'secondary-dominants' | 'pop' | 'modal' | 'modulation';
+
+/** How the chords are played: held, re-struck on every beat, or broken into eighth notes. */
+export type Texture = 'block' | 'pulse' | 'arpeggio';
+
+/** A run of chords in one key. */
+export interface Section {
+  /** Key as written, e.g. "Bb major" or "D dorian". */
+  readonly key: string;
+  /** Space-separated Roman numerals, each optionally ":beats" (default one bar), e.g. "I vi ii:2 V7:2". */
+  readonly chords: string;
+  readonly repeat?: number;
+}
+
+/** One test piece: a progression written as data, rendered to audio by the synth. */
+export interface Piece {
+  readonly id: string;
+  readonly title: string;
+  readonly style: Style;
+  readonly bpm: number;
+  readonly beatsPerBar: number;
+  readonly texture: Texture;
+  readonly drums: boolean;
+  readonly sections: readonly Section[];
+}
+
+export interface TimedKey {
+  readonly start: number;
+  readonly end: number;
+  /** The key as the piece writes it ("Bb major"). */
+  readonly name: string;
+  readonly tonic: number;
+  readonly mode: Mode;
+}
+
+export interface TimedChord {
+  readonly start: number;
+  readonly end: number;
+  /** Harte label ("D:7"), the form chord evaluation compares. */
+  readonly label: string;
+  readonly root: number;
+  readonly quality: ChordQuality;
+  /** Roman numeral as written, read in `key`. */
+  readonly numeral: string;
+  readonly key: string;
+}
+
+/** Exact answers for one rendered piece. Times are in seconds from the start of the audio. */
+export interface GroundTruth {
+  readonly id: string;
+  readonly title: string;
+  readonly style: Style;
+  readonly bpm: number;
+  readonly beatsPerBar: number;
+  readonly duration: number;
+  readonly beats: readonly number[];
+  readonly downbeats: readonly number[];
+  readonly keys: readonly TimedKey[];
+  readonly chords: readonly TimedChord[];
+}
+
+/** Silence before the first chord, so detectors cannot assume the music starts at zero. */
+export const LEAD_IN_SECONDS = 0.5;
+/** Room after the last chord for its release to ring out. */
+export const TAIL_SECONDS = 1.5;
+
+/** Expand a piece into timed keys, chords and beats. */
+export function expandPiece(piece: Piece): GroundTruth {
+  const beatSeconds = 60 / piece.bpm;
+  const keys: TimedKey[] = [];
+  const chords: TimedChord[] = [];
+  let beat = 0;
+
+  for (const section of piece.sections) {
+    const key = parseKey(section.key);
+    const sectionStart = LEAD_IN_SECONDS + beat * beatSeconds;
+    for (let r = 0; r < (section.repeat ?? 1); r++) {
+      for (const token of section.chords.trim().split(/\s+/)) {
+        const [numeral = '', beatsText] = token.split(':');
+        const beats = beatsText === undefined ? piece.beatsPerBar : Number(beatsText);
+        if (!(beats > 0)) throw new RangeError(`Bad length in "${token}" (${piece.id})`);
+        const chord = parseRoman(numeral, key);
+        const start = LEAD_IN_SECONDS + beat * beatSeconds;
+        beat += beats;
+        chords.push({
+          start,
+          end: LEAD_IN_SECONDS + beat * beatSeconds,
+          label: chordLabel(chord),
+          root: chord.root,
+          quality: chord.quality,
+          numeral,
+          key: section.key,
+        });
+      }
+    }
+    const end = LEAD_IN_SECONDS + beat * beatSeconds;
+    const previous = keys.at(-1);
+    if (previous && previous.tonic === key.tonic && previous.mode === key.mode) {
+      keys[keys.length - 1] = { ...previous, end };
+    } else {
+      keys.push({ start: sectionStart, end, name: section.key, ...key });
+    }
+  }
+
+  const beats = Array.from({ length: Math.ceil(beat) }, (_, i) => LEAD_IN_SECONDS + i * beatSeconds);
+  return {
+    id: piece.id,
+    title: piece.title,
+    style: piece.style,
+    bpm: piece.bpm,
+    beatsPerBar: piece.beatsPerBar,
+    duration: LEAD_IN_SECONDS + beat * beatSeconds + TAIL_SECONDS,
+    beats,
+    downbeats: beats.filter((_, i) => i % piece.beatsPerBar === 0),
+    keys,
+    chords,
+  };
+}

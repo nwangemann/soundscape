@@ -22,5 +22,5 @@
       }
     ]
   },
-  "ignorePatterns": ["dist", "node_modules", "test-results", "playwright-report"]
+  "ignorePatterns": ["dist", "testset", "node_modules", "test-results", "playwright-report"]
 }

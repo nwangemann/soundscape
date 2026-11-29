@@ -2,7 +2,7 @@
 
 The music theory of your recording. Drop in an audio file and get a readable breakdown: key and mode, tempo, a chord timeline with Roman numerals, cadences, and plain-language explanations of what the harmony is doing. Analysis runs in your browser; the file never leaves your device.
 
-> Status: early development. The project is scaffolded. The first milestone is an accuracy spike: measure key, chord and tempo detection against a test set with exact ground truth before building any product interface.
+> Status: early development. The first milestone is an accuracy spike: measure key, chord and tempo detection against a test set with exact ground truth before building any product interface. The synthetic test set is in place (`npm run testset`); the evaluation harness and detectors come next.
 
 ## Stack
 
@@ -28,6 +28,7 @@ Then open http://localhost:5173.
 ```bash
 npm run check      # types, lint, formatting, unit tests, docs
 npm run test:e2e   # production build in headless Chromium
+npm run testset    # render the synthetic test set to testset/
 ```
 
 ## Docs

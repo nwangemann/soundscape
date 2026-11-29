@@ -3,6 +3,7 @@ import {
   frequencyToMidi,
   frequencyToPitchClass,
   midiToFrequency,
+  parsePitchClass,
   pitchClass,
   pitchClassName,
 } from './pitch';
@@ -66,5 +67,23 @@ describe('pitchClassName', () => {
     expect(pitchClassName(1)).toBe('C#');
     expect(pitchClassName(13)).toBe('C#');
     expect(pitchClassName(-1)).toBe('B');
+  });
+});
+
+describe('parsePitchClass', () => {
+  it('reads letters, sharps and flats', () => {
+    expect(parsePitchClass('C')).toBe(0);
+    expect(parsePitchClass('F#')).toBe(6);
+    expect(parsePitchClass('Bb')).toBe(10);
+    expect(parsePitchClass('E♭')).toBe(3);
+    expect(parsePitchClass('Cb')).toBe(11);
+    expect(parsePitchClass('B#')).toBe(0);
+    expect(parsePitchClass('g')).toBe(7);
+  });
+
+  it('rejects other text', () => {
+    expect(() => parsePitchClass('H')).toThrow(RangeError);
+    expect(() => parsePitchClass('C major')).toThrow(RangeError);
+    expect(() => parsePitchClass('')).toThrow(RangeError);
   });
 });

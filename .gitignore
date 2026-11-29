@@ -32,3 +32,6 @@ playwright-report/
 coverage/
 .env*
 !.env.example
+
+# Rendered test set (npm run testset)
+/testset/

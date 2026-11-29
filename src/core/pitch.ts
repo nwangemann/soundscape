@@ -47,3 +47,23 @@ export function pitchClassName(pc: number): PitchClassName {
   if (name === undefined) throw new RangeError(`Not a pitch class: ${pc}`);
   return name;
 }
+
+const LETTER_PITCH_CLASS: Readonly<Record<string, number>> = {
+  C: 0,
+  D: 2,
+  E: 4,
+  F: 5,
+  G: 7,
+  A: 9,
+  B: 11,
+};
+
+/** Pitch class of a note name such as "C", "F#", "Bb" or "E♭♭"; any number of sharps or flats. */
+export function parsePitchClass(name: string): number {
+  const match = /^([A-Ga-g])([#♯b♭]*)$/.exec(name.trim());
+  const letter = match?.[1];
+  if (match === null || letter === undefined) throw new RangeError(`Not a note name: "${name}"`);
+  let pc = LETTER_PITCH_CLASS[letter.toUpperCase()] ?? 0;
+  for (const sign of match[2] ?? '') pc += sign === '#' || sign === '♯' ? 1 : -1;
+  return pitchClass(pc);
+}
