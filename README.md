@@ -2,7 +2,7 @@
 
 The music theory of your recording. Drop in an audio file and get a readable breakdown: key and mode, tempo, a chord timeline with Roman numerals, cadences, and plain-language explanations of what the harmony is doing. Analysis runs in your browser; the file never leaves your device.
 
-> Status: early development. The first milestone is an accuracy spike: measure key, chord and tempo detection against a test set with exact ground truth before building any product interface. The synthetic test set (`npm run testset`) and the evaluation harness (`npm run eval`) are in place; the detectors come next.
+> Status: early development. The first milestone is an accuracy spike: measure key, chord and tempo detection against a test set with exact ground truth before building any product interface. The synthetic test set (`npm run testset`) and the evaluation harness (`npm run eval`) are in place; key detection works on it (92% exact); chords and tempo come next.
 
 ## Stack
 

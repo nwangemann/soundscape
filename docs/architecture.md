@@ -11,12 +11,26 @@
 
 ## Core modules
 
-- `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. It returns nothing yet; detectors are added to it one at a time.
+- `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. Detectors are added to it one at a time; so far it reports the key.
+- `dsp.ts`: downsampling to 11–12 kHz (windowed-sinc low-pass, then every 2nd, 3rd or 4th sample), a Hann window and a radix-2 FFT.
+- `chroma.ts`: the chromagram. 0.34 s Hann frames every 85 ms; each note from C2 to B6 sums the FFT bins within half a semitone of it, and its amplitude (square root of its energy) is added to its pitch class.
+- `key.ts`: key detection, described below.
 - `pitch.ts`: MIDI note ↔ frequency in equal temperament (A4 = 440 Hz by default), pitch class of a note or frequency, and pitch-class names. The synth uses it to render notes; chroma features use it to sort spectral energy into the twelve pitch classes.
 
 - `mode.ts`: the seven diatonic modes, their scales, and keys (`parseKey("D dorian")`).
 - `chord.ts`: chord qualities as intervals, named with Harte shorthands (`maj`, `min`, `7`, `hdim7`…) so labels such as `G:7` match the syntax MIREX chord evaluation uses.
 - `roman.ts`: Roman numeral → chord in a key. Degrees count in the key's own scale ("VI" in A minor is F, "VII" in G mixolydian is F); case sets major or minor; `b`/`#` shift the root; diminished vii in minor takes the raised leading tone; "V7/V" reads the numeral in the major key of its target.
+
+## Key detection
+
+1. Sum the chromagram over an 8 s window around each 1 s step.
+2. Correlate each window with the 24 rotated Krumhansl–Kessler key profiles (12 major, 12 minor).
+3. Choose the key sequence by Viterbi: total correlation minus a cost of 4 for each change of key, so a passing secondary dominant does not register as a modulation but a lasting one does.
+4. For each resulting segment, keep the tonic and set major or minor by which third above it (3 or 4 semitones) carries more energy.
+
+Temperley's corpus profiles were measured as an alternative and lost: 74% exact against 86%, mostly by naming the parent major scale for modal music. Results barely change for windows of 6–16 s and switch costs of 2–4. The third test (step 4) took exact accuracy from 85.9% to 92.2% by fixing D dorian, with no piece getting worse. The detector reports only major and minor; modes come later from the chords.
+
+On the synthetic set it scores 92.2% exact and 99.6% close (MIREX 0.957). The misses: the secondary-dominant piece in C reads as G major, a fifth away; the modulations switch a few seconds late. A 4-minute 44.1 kHz song takes under a second in Node. These are clean synthetic recordings, so real music will score lower.
 
 ## Test set
 
@@ -42,7 +56,7 @@ The metrics follow MIREX conventions so scores compare with published results:
 - **Tempo**: right if within 4% of the reference (the go/no-go threshold); double, half, triple and third tempo are reported separately as octave errors.
 - **Speed**: analysis time per minute of audio, projected to a 4-minute song.
 
-Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, tempo 12.5%.
+Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, tempo 12.5%. Current core: key exact 92.2%; chords and tempo not built yet.
 
 ## Testing
 

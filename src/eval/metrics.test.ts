@@ -170,9 +170,9 @@ describe('analyzers', () => {
     expect(summary.tempo).toEqual({ correct: 1, correctAnyOctave: 1, meanError: 0 });
   });
 
-  it('core reports nothing yet, so nothing is summarised', () => {
+  it('core reports keys, so only keys are summarised for now', () => {
     const truth = expandPiece(PIECES[0] as Piece);
     const summary = summarize([scorePiece(truth, ANALYZERS.core(silence))]);
-    expect(summary).toEqual({ pieces: 1 });
+    expect(Object.keys(summary)).toEqual(['pieces', 'key']);
   });
 });

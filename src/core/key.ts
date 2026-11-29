@@ -1,0 +1,158 @@
+import type { KeyEstimate } from './analysis.ts';
+import type { Chromagram } from './chroma.ts';
+
+interface Profile {
+  readonly major: readonly number[];
+  readonly minor: readonly number[];
+}
+
+/**
+ * Key profiles: how strongly each scale degree (index 0 = tonic) belongs to a major or minor key.
+ * Krumhansl–Kessler come from listening experiments (1982); Temperley's are pitch-class counts in
+ * the Kostka–Payne textbook corpus (2007).
+ */
+export const KEY_PROFILES = {
+  krumhansl: {
+    major: [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88],
+    minor: [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17],
+  },
+  temperley: {
+    major: [0.748, 0.06, 0.488, 0.082, 0.67, 0.46, 0.096, 0.715, 0.104, 0.366, 0.057, 0.4],
+    minor: [0.712, 0.084, 0.474, 0.618, 0.049, 0.46, 0.105, 0.747, 0.404, 0.067, 0.133, 0.33],
+  },
+} as const satisfies Record<string, Profile>;
+
+export type ProfileName = keyof typeof KEY_PROFILES;
+
+/** Key index 0–23: 0–11 are C…B major, 12–23 are C…B minor. */
+export function keyOfIndex(index: number): { tonic: number; mode: 'major' | 'minor' } {
+  return { tonic: index % 12, mode: index < 12 ? 'major' : 'minor' };
+}
+
+/** Pearson correlation of a chroma vector with all 24 rotated profiles; 0 for a silent vector. */
+export function keyCorrelations(chroma: ArrayLike<number>, profile: Profile): Float64Array {
+  const out = new Float64Array(24);
+  const mean = Array.from({ length: 12 }, (_, i) => chroma[i] ?? 0).reduce((a, b) => a + b, 0) / 12;
+  const x = Array.from({ length: 12 }, (_, i) => (chroma[i] ?? 0) - mean);
+  const xNorm = Math.hypot(...x);
+  if (xNorm < 1e-12) return out;
+  [profile.major, profile.minor].forEach((shape, m) => {
+    const pMean = shape.reduce((a, b) => a + b, 0) / 12;
+    const p = shape.map((v) => v - pMean);
+    const pNorm = Math.hypot(...p);
+    for (let tonic = 0; tonic < 12; tonic++) {
+      let dot = 0;
+      for (let i = 0; i < 12; i++) dot += (x[(tonic + i) % 12] ?? 0) * (p[i] ?? 0);
+      out[m * 12 + tonic] = dot / (xNorm * pNorm);
+    }
+  });
+  return out;
+}
+
+export interface KeyTrackingOptions {
+  readonly profile?: ProfileName;
+  /** Seconds per decision step. */
+  readonly step?: number;
+  /** Seconds of context summed around each step. */
+  readonly window?: number;
+  /** After tracking, settle each segment's mode by which third above the tonic is louder. */
+  readonly thirdTest?: boolean;
+  /**
+   * Cost of changing key, in units of correlation × steps. Higher keeps one key unless another fits
+   * clearly better for a long stretch.
+   */
+  readonly switchCost?: number;
+}
+
+export const KEY_DEFAULTS = {
+  profile: 'krumhansl',
+  step: 1,
+  window: 8,
+  switchCost: 4,
+  thirdTest: true,
+} as const satisfies Required<KeyTrackingOptions>;
+
+/**
+ * Track the key over time. Chroma is summed over a sliding window around each step and correlated
+ * with the 24 key profiles; a Viterbi pass then picks the key sequence with the best total fit
+ * minus `switchCost` per change, so brief chromatic chords do not register as modulations.
+ * Returns segments covering the whole chromagram.
+ */
+export function trackKeys(chromagram: Chromagram, options: KeyTrackingOptions = {}): KeyEstimate[] {
+  const { profile, step, window, switchCost, thirdTest } = { ...KEY_DEFAULTS, ...options };
+  const { frames, hop } = chromagram;
+  const duration = frames.length * hop;
+  const steps = Math.max(1, Math.round(duration / step));
+  const framesPerStep = frames.length / steps;
+  const halfWindow = Math.round(window / hop / 2);
+
+  // Prefix sums so each window sum is O(12).
+  const prefix: Float64Array[] = [new Float64Array(12)];
+  for (const frame of frames) {
+    const last = prefix.at(-1) ?? new Float64Array(12);
+    prefix.push(last.map((v, i) => v + (frame[i] ?? 0)));
+  }
+  const emissions = Array.from({ length: steps }, (_, s) => {
+    const centre = Math.round((s + 0.5) * framesPerStep);
+    const from = Math.max(0, centre - halfWindow);
+    const to = Math.min(frames.length, centre + halfWindow);
+    const sum = (prefix[to] ?? new Float64Array(12)).map((v, i) => v - (prefix[from]?.[i] ?? 0));
+    return keyCorrelations(sum, KEY_PROFILES[profile]);
+  });
+
+  // Viterbi over 24 keys.
+  let score = Float64Array.from(emissions[0] ?? new Float64Array(24));
+  const back: Uint8Array[] = [];
+  for (let s = 1; s < steps; s++) {
+    let best = 0;
+    for (let k = 1; k < 24; k++) if ((score[k] ?? 0) > (score[best] ?? 0)) best = k;
+    const from = new Uint8Array(24);
+    const next = new Float64Array(24);
+    for (let k = 0; k < 24; k++) {
+      const stay = score[k] ?? 0;
+      const move = (score[best] ?? 0) - switchCost;
+      from[k] = stay >= move ? k : best;
+      next[k] = Math.max(stay, move) + (emissions[s]?.[k] ?? 0);
+    }
+    back.push(from);
+    score = next;
+  }
+  let key = 0;
+  for (let k = 1; k < 24; k++) if ((score[k] ?? 0) > (score[key] ?? 0)) key = k;
+  const path = [key];
+  for (let s = back.length - 1; s >= 0; s--) {
+    key = back[s]?.[key] ?? key;
+    path.push(key);
+  }
+  path.reverse();
+
+  const segments: KeyEstimate[] = [];
+  path.forEach((k, s) => {
+    const start = s * step;
+    const last = segments.at(-1);
+    const { tonic, mode } = keyOfIndex(k);
+    if (last && last.tonic === tonic && last.mode === mode) return;
+    if (last) segments[segments.length - 1] = { ...last, end: start };
+    segments.push({ start, end: duration, tonic, mode });
+  });
+  return thirdTest ? segments.map((segment) => settleMode(segment, prefix, hop)) : segments;
+}
+
+/**
+ * Major and minor are told apart by the third above the tonic: keep the tonic the profiles chose
+ * and take the mode whose third has more energy in the segment. This fixes modal music such as
+ * dorian, whose raised sixth pulls the profile match toward major.
+ */
+function settleMode(
+  segment: KeyEstimate,
+  prefix: readonly Float64Array[],
+  hop: number,
+): KeyEstimate {
+  const from = Math.max(0, Math.round(segment.start / hop));
+  const to = Math.min(prefix.length - 1, Math.round(segment.end / hop));
+  const energy = (pc: number) => (prefix[to]?.[pc] ?? 0) - (prefix[from]?.[pc] ?? 0);
+  const minorThird = energy((segment.tonic + 3) % 12);
+  const majorThird = energy((segment.tonic + 4) % 12);
+  if (minorThird === majorThird) return segment;
+  return { ...segment, mode: minorThird > majorThird ? 'minor' : 'major' };
+}

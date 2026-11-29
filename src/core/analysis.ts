@@ -1,4 +1,6 @@
 import type { Chord } from './chord.ts';
+import { chromagram } from './chroma.ts';
+import { trackKeys } from './key.ts';
 import type { Mode } from './mode.ts';
 
 /** A stretch of audio in one key. A single global key is one segment covering the whole file. */
@@ -33,8 +35,8 @@ export interface Audio {
   readonly sampleRate: number;
 }
 
-/** Analyse a recording. Detectors are added here one by one; none exists yet. */
+/** Analyse a recording. Detectors are added here one by one: so far, the key. */
 export function analyze(audio: Audio): Analysis {
-  void audio;
-  return {};
+  const chroma = chromagram(audio);
+  return { keys: trackKeys(chroma) };
 }
