@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Analysis } from '@/core/analysis.ts';
 import { describeError, rejectFile, stageLabel } from '@/ui/files.ts';
+import { ChordTimeline } from '@/ui/ChordTimeline.tsx';
 import { ResultsHeader } from '@/ui/ResultsHeader.tsx';
 import { Upload } from '@/ui/Upload.tsx';
 import { analyzeFile, type ProgressStage } from '@/worker/client.ts';
@@ -16,6 +17,8 @@ type State =
   | {
       readonly kind: 'done';
       readonly name: string;
+      /** Local object URL of the file, for playback; revoked when the next file comes in. */
+      readonly audioUrl: string;
       readonly analysis: Analysis;
       readonly seconds: number;
     }
@@ -23,9 +26,12 @@ type State =
 
 export function App() {
   const [state, setState] = useState<State>({ kind: 'idle' });
+  const audioUrl = useRef<string>(undefined);
 
   async function onFile(file: File) {
     const rejection = rejectFile(file);
+    if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
+    audioUrl.current = undefined;
     if (rejection) {
       setState({ kind: 'error', message: rejection });
       return;
@@ -37,9 +43,11 @@ export function App() {
         stage = next;
         setState({ kind: 'working', name: file.name, stage: next, fraction });
       });
+      audioUrl.current = URL.createObjectURL(file);
       setState({
         kind: 'done',
         name: file.name,
+        audioUrl: audioUrl.current,
         analysis: result.analysis,
         seconds: result.seconds,
       });
@@ -59,7 +67,10 @@ export function App() {
         </div>
       )}
       {state.kind === 'done' && (
-        <ResultsHeader fileName={state.name} analysis={state.analysis} seconds={state.seconds} />
+        <>
+          <ResultsHeader fileName={state.name} analysis={state.analysis} seconds={state.seconds} />
+          <ChordTimeline audioUrl={state.audioUrl} analysis={state.analysis} />
+        </>
       )}
       {state.kind === 'error' && <p role="alert">{state.message}</p>}
     </Upload>

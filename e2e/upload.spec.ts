@@ -69,8 +69,13 @@ test('a picked clip is analysed and nothing but the app itself is fetched', asyn
     expect(request.body, request.url).toBe(false);
     expect(url.pathname, request.url).toMatch(/^\/(?:$|favicon\.svg$|assets\/)/);
   }
-  // After the page loaded, the only fetch is the worker's script.
-  const later = requests.slice(loaded).map((request) => new URL(request.url).pathname);
+  // After the page loaded, the only fetch is the worker's script; the player reads the file from
+  // a local blob: URL.
+  const later = requests
+    .slice(loaded)
+    .map((request) => new URL(request.url))
+    .filter((url) => url.protocol !== 'blob:')
+    .map((url) => url.pathname);
   // Seeing that fetch also shows the listener catches worker requests.
   expect(later.length).toBeGreaterThan(0);
   for (const path of later) expect(path).toMatch(/^\/assets\/analysis\.worker-[\w-]+\.js$/);
@@ -103,4 +108,57 @@ test('a damaged audio file gets a plain decode error', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText("couldn't read the audio in broken.wav");
   // The picker still works afterwards.
   await expect(page.getByLabel('Audio file')).toBeEnabled();
+});
+
+test('the chord timeline shows chords with numerals, and a click moves the playhead', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Audio file').setInputFiles({
+    name: `${clip.piece.id}.wav`,
+    mimeType: 'audio/wav',
+    buffer: clip.wav,
+  });
+
+  const timeline = page.getByRole('region', { name: 'Chord timeline' });
+  await expect(timeline).toBeVisible({ timeout: 30_000 });
+  // The clip loops I–V–vi–IV in G major: G, D, Em, C.
+  const blocks = timeline.getByRole('list', { name: 'Chords' }).getByRole('button');
+  expect(await blocks.count()).toBeGreaterThanOrEqual(8);
+  for (const [name, numeral] of [
+    ['G', 'I'],
+    ['D', 'V'],
+    ['Em', 'vi'],
+    ['C', 'IV'],
+  ]) {
+    await expect(
+      blocks.filter({ has: page.locator('.chord-name', { hasText: new RegExp(`^${name}$`) }) }),
+    ).not.toHaveCount(0);
+    await expect(
+      blocks.filter({
+        has: page.locator('.chord-numeral', { hasText: new RegExp(`^${numeral}$`) }),
+      }),
+    ).not.toHaveCount(0);
+  }
+  // IV → I is plagal and V → vi deceptive.
+  const cadences = timeline.getByRole('list', { name: 'Cadences' }).getByRole('listitem');
+  await expect(cadences.filter({ hasText: 'plagal' })).not.toHaveCount(0);
+  await expect(cadences.filter({ hasText: 'deceptive' })).not.toHaveCount(0);
+
+  // The audio plays from a local object URL.
+  const audio = timeline.locator('audio');
+  await expect(audio).toHaveAttribute('src', /^blob:/);
+
+  const target = blocks.nth(5);
+  await target.click();
+  await expect(target).toHaveAttribute('aria-current', 'true');
+  await expect(blocks.and(page.locator('[aria-current]'))).toHaveCount(1);
+  const playhead = timeline.locator('.playhead');
+  await expect(async () => {
+    const block = await target.boundingBox();
+    const head = await playhead.boundingBox();
+    expect(block && head && Math.abs(head.x + head.width / 2 - block.x)).toBeLessThan(3);
+  }).toPass();
+  const seconds = await audio.evaluate((element: { currentTime: number }) => element.currentTime);
+  expect(seconds).toBeGreaterThan(0);
 });

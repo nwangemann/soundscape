@@ -4,7 +4,7 @@
 
 - `src/core`: pure TypeScript. Pitch maths, signal features, key, chord and beat detection, theory rules. No React and no DOM, so everything here runs and is unit-tested in Node, and the evaluation scripts call the same code the app does.
 - `src/worker`: decodes a file on the main thread and runs `src/core` on it in a Web Worker, so the interface stays responsive during analysis. Described below.
-- `src/ui`: the interface. So far the upload screen and the results header, described below; the rest of the results page follows.
+- `src/ui`: the interface. So far the upload screen, the results header and the chord timeline, described below; the rest of the results page follows.
 - `src/testset`: the synthetic test set. Progressions written as data, expanded to exact ground truth, arranged into notes and rendered by a small additive synth. Pure TypeScript like `src/core`, and only used by tests and scripts, never by the app.
 - `src/eval`: scoring. Metrics compare an analysis with the ground truth; analyzers are what gets scored; `guitarset.ts` reads GuitarSet's JAMS annotations; `fma.ts` reads the hand labels for the Free Music Archive mixes. Used by tests and scripts only.
 - `scripts`: Node scripts. `render-testset.ts` writes the test set to audio; `import-guitarset.ts` converts GuitarSet's annotations to the same ground truth; `import-fma.ts` downloads the FMA mixes, converts them to WAV and turns their labels into ground truth; `eval.ts` scores an analyzer on either set.
@@ -41,12 +41,18 @@ The file is never uploaded, and no part of it leaves the device.
 
 - `src/ui/Upload.tsx`: the whole page is a drop target, so a file dropped beside the box is analysed instead of the browser opening it. The box is the label of a visually hidden file input, so a click or the keyboard opens the file picker. Only the first of several files is used, and new files are refused while an analysis runs.
 - `src/ui/files.ts`: the rules behind the screen, pure TypeScript and unit-tested. `rejectFile` turns away empty files and files that are neither an audio MIME type nor a known audio extension (browsers often leave the type of FLAC and Opus files empty) before anything is decoded. `describeError` turns a failure into a sentence: a decode failure says the file may be damaged or in a format the browser can't decode, running out of memory suggests a shorter excerpt, and a fault inside the analysis passes on its message. `stageLabel` names the step in progress.
-- `src/App.tsx` shows the progress `analyzeFile()` reports as a bar and a line ("Detecting chords… 50%"), then the results header.
+- `src/App.tsx` shows the progress `analyzeFile()` reports as a bar and a line ("Detecting chords… 50%"), then the results header and the chord timeline.
 
 ## Results header
 
 - `src/ui/ResultsHeader.tsx`: once an analysis finishes, shows the file name, the key and mode, the tempo and how long the analysis took. It is a status region, so a screen reader announces it when it appears.
 - `src/ui/summary.ts`: the wording, pure TypeScript and unit-tested. `summarizeKeys` names the key segment that covers the most time ("A minor") and, when there are other keys, adds a note naming them once each in the order they first appear ("modulates to D major and E minor"). `formatTempo` rounds to whole BPM; `formatDuration` gives "1.6 s" under ten seconds, whole seconds under a minute, then minutes and seconds. A missing key or tempo reads "Unknown".
+
+## Chord timeline
+
+- `src/ui/ChordTimeline.tsx`: under the header, an `<audio>` player for the analysed file and its chords on a horizontal timeline. Each block is as wide as its chord lasts (48 px a second, at least the full width, scrolling sideways for longer files) and shows the chord name with its Roman numeral beneath, coloured when the chord is a secondary dominant, borrowed or chromatic. Cadences are flagged with a line and their type (authentic, plagal, deceptive) at the start of the arrival chord. A playhead follows playback, read from the audio clock every animation frame while playing; the chord under it is highlighted (`aria-current`), and the view scrolls to keep the playhead in sight while playing. Clicking a chord seeks to its start.
+- `src/App.tsx` keeps a local object URL of the picked file for the player and revokes it when the next file comes in, so playback reads the file on the device and nothing is uploaded.
+- `src/ui/timeline.ts`: the layout and lookups, pure TypeScript and unit-tested. `layoutBlocks` places each chord as a share of the timeline (the audio's duration, or the last chord's end if that is later) and pairs it with the numeral that starts with it; `blockIndexAt` finds the chord at a time by binary search; `cadenceMarks` places and names the cadences ("Authentic cadence, V to I"). `chordName` writes chords as a lead sheet does ("Am", "D7", "Cmaj7", "B°", "Bø7", "N.C." for no chord), with flats in flat keys (Bb, not A#, in F major).
 
 ## Key detection
 
@@ -123,6 +129,6 @@ Current core on it: key exact 77.5%, close 90.3% (58.2% and 88.1% before the cho
 
 ## Testing
 
-- Unit tests (`*.test.ts` next to the code) cover `src/core`, the upload rules in `src/ui/files.ts` and the header wording in `src/ui/summary.ts`.
+- Unit tests (`*.test.ts` next to the code) cover `src/core`, the upload rules in `src/ui/files.ts`, the header wording in `src/ui/summary.ts` and the timeline layout in `src/ui/timeline.ts`.
 - `e2e/smoke.spec.ts` builds the app, serves it with `vite preview` and checks it loads in Chromium.
-- `e2e/upload.spec.ts` renders a synthetic test-set piece (I–V–vi–IV in G major, 112 BPM) to WAV in Node (`e2e/clip.ts`). Given to the file picker, it must start an analysis worker and show a results header with the file name, G major, 112 BPM and the analysis time, and every request the page and its workers make must be a GET, without a body, to the app's own origin for the page or its build output; after the page has loaded, the only request is the worker's script. Further tests drop the clip on the page, drop a text file (refused in plain words) and pick a damaged WAV (a plain decode error).
+- `e2e/upload.spec.ts` renders a synthetic test-set piece (I–V–vi–IV in G major, 112 BPM) to WAV in Node (`e2e/clip.ts`). Given to the file picker, it must start an analysis worker and show a results header with the file name, G major, 112 BPM and the analysis time, and every request the page and its workers make must be a GET, without a body, to the app's own origin for the page or its build output; after the page has loaded, the only request is the worker's script (the player reads the file from a local `blob:` URL). Another test checks the chord timeline: its blocks include G, D, Em and C with I, V, vi and IV beneath, plagal and deceptive cadences are flagged, the player's source is a `blob:` URL, and clicking a chord highlights it and moves the playhead to its start. Further tests drop the clip on the page, drop a text file (refused in plain words) and pick a damaged WAV (a plain decode error).

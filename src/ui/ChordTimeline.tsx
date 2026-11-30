@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Analysis, ChordEstimate } from '@/core/analysis.ts';
+import {
+  blockIndexAt,
+  cadenceMarks,
+  formatClock,
+  layoutBlocks,
+  timelineLength,
+} from './timeline.ts';
+
+/** Timeline scale: wide enough for a chord name in a one-beat block at most tempos. */
+const PIXELS_PER_SECOND = 48;
+const NO_CHORDS: readonly ChordEstimate[] = [];
+
+interface ChordTimelineProps {
+  /** Local object URL of the analysed file; the audio is played from it and never uploaded. */
+  readonly audioUrl: string;
+  readonly analysis: Analysis;
+}
+
+const percent = (share: number) => `${(share * 100).toFixed(4)}%`;
+
+/**
+ * The recording's player and its chords on a horizontal timeline: each block as wide as the
+ * chord lasts, its Roman numeral beneath, cadences flagged where they arrive. A playhead follows
+ * playback, the sounding chord is highlighted, and clicking a chord seeks to its start.
+ */
+export function ChordTimeline({ audioUrl, analysis }: ChordTimelineProps) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState<number>();
+  const [playing, setPlaying] = useState(false);
+
+  const chords = analysis.chords ?? NO_CHORDS;
+  const length = timelineLength(chords, duration);
+  const blocks = useMemo(
+    () => layoutBlocks(chords, analysis.numerals ?? [], length),
+    [chords, analysis.numerals, length],
+  );
+  const marks = useMemo(
+    () => cadenceMarks(analysis.cadences ?? [], length),
+    [analysis.cadences, length],
+  );
+  const current = blockIndexAt(blocks, time);
+
+  // timeupdate fires only a few times a second; follow the audio clock every frame while playing.
+  useEffect(() => {
+    if (!playing) return;
+    let frame = requestAnimationFrame(function tick() {
+      const element = audio.current;
+      if (element) setTime(element.currentTime);
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
+
+  // Keep the playhead in view while playing; leave the scroll alone when paused.
+  useEffect(() => {
+    const view = scroller.current;
+    if (!playing || !view || !(length > 0)) return;
+    const x = (time / length) * view.scrollWidth;
+    if (x < view.scrollLeft || x > view.scrollLeft + view.clientWidth * 0.9) {
+      view.scrollLeft = x - view.clientWidth * 0.25;
+    }
+  }, [playing, time, length]);
+
+  function seek(seconds: number) {
+    const element = audio.current;
+    if (element) element.currentTime = seconds;
+    setTime(seconds);
+  }
+
+  return (
+    <section className="timeline" aria-label="Chord timeline">
+      <audio
+        ref={audio}
+        src={audioUrl}
+        controls
+        preload="metadata"
+        aria-label="Playback"
+        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
+        onDurationChange={(event) => setDuration(event.currentTarget.duration)}
+        onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+        onSeeked={(event) => setTime(event.currentTarget.currentTime)}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+      />
+      {blocks.length === 0 ? (
+        <p className="timeline-empty">No chords were found in this recording.</p>
+      ) : (
+        <>
+          <div className="timeline-scroll" ref={scroller}>
+            <div
+              className="timeline-track"
+              style={{ width: `max(100%, ${Math.ceil(length * PIXELS_PER_SECOND)}px)` }}
+            >
+              <ol className="timeline-cadences" aria-label="Cadences">
+                {marks.map((mark) => (
+                  <li
+                    key={mark.time}
+                    className="cadence"
+                    data-type={mark.type}
+                    style={{ left: percent(mark.left) }}
+                    title={`${mark.label} at ${formatClock(mark.time)}`}
+                    aria-label={`${mark.label} at ${formatClock(mark.time)}`}
+                  >
+                    {mark.type}
+                  </li>
+                ))}
+              </ol>
+              <ol className="timeline-chords" aria-label="Chords">
+                {blocks.map((block, index) => (
+                  <li
+                    key={block.start}
+                    style={{ left: percent(block.left), width: percent(block.width) }}
+                  >
+                    <button
+                      type="button"
+                      className="chord"
+                      data-function={block.function}
+                      aria-current={index === current || undefined}
+                      title={`${block.name}${block.numeral ? ` (${block.numeral})` : ''} at ${formatClock(block.start)}`}
+                      onClick={() => seek(block.start)}
+                    >
+                      <span className="chord-name">{block.name}</span>
+                      <span className="chord-numeral">{block.numeral ?? ' '}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              <div
+                className="playhead"
+                aria-hidden="true"
+                style={{ left: percent(length > 0 ? Math.min(time / length, 1) : 0) }}
+              />
+            </div>
+          </div>
+          <p className="timeline-hint">
+            {formatClock(time)} / {formatClock(length)} · Click a chord to jump to it.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import type { ChordEstimate } from '@/core/analysis.ts';
+import type { ChordQuality } from '@/core/chord.ts';
+import type { KeyOf, NumeralEstimate } from '@/core/harmony.ts';
+import {
+  blockIndexAt,
+  cadenceMarks,
+  chordName,
+  formatClock,
+  layoutBlocks,
+  timelineLength,
+  usesFlats,
+} from './timeline.ts';
+
+const chord = (start: number, end: number, root: number, quality: ChordQuality): ChordEstimate => ({
+  start,
+  end,
+  chord: { root, quality },
+});
+const rest = (start: number, end: number): ChordEstimate => ({ start, end, chord: null });
+
+const C_MAJOR: KeyOf = { tonic: 0, tonality: 'major' };
+const F_MAJOR: KeyOf = { tonic: 5, tonality: 'major' };
+
+const numeral = (c: ChordEstimate, name: string, key: KeyOf = C_MAJOR): NumeralEstimate => {
+  if (!c.chord) throw new Error('no chord');
+  return { start: c.start, end: c.end, chord: c.chord, key, numeral: name, function: 'diatonic' };
+};
+
+describe('chordName', () => {
+  it('writes each quality the way a lead sheet does', () => {
+    const names = (
+      ['maj', 'min', 'dim', 'aug', 'sus2', 'sus4', '7', 'maj7', 'min7', 'dim7', 'hdim7'] as const
+    ).map((quality) => chordName({ root: 0, quality }));
+    expect(names).toEqual([
+      'C',
+      'Cm',
+      'C°',
+      'C+',
+      'Csus2',
+      'Csus4',
+      'C7',
+      'Cmaj7',
+      'Cm7',
+      'C°7',
+      'Cø7',
+    ]);
+  });
+
+  it('spells black-key roots with sharps or flats, and no chord as N.C.', () => {
+    expect(chordName({ root: 10, quality: 'maj' })).toBe('A#');
+    expect(chordName({ root: 10, quality: 'maj' }, true)).toBe('Bb');
+    expect(chordName({ root: 3, quality: 'min7' }, true)).toBe('Ebm7');
+    expect(chordName(null)).toBe('N.C.');
+  });
+});
+
+describe('usesFlats', () => {
+  it('follows the key signature, minors by their relative major', () => {
+    expect(usesFlats(F_MAJOR)).toBe(true);
+    expect(usesFlats({ tonic: 2, tonality: 'minor' })).toBe(true); // D minor, one flat
+    expect(usesFlats({ tonic: 7, tonality: 'major' })).toBe(false);
+    expect(usesFlats({ tonic: 4, tonality: 'minor' })).toBe(false); // E minor, one sharp
+    expect(usesFlats(undefined)).toBe(false);
+  });
+});
+
+describe('timelineLength', () => {
+  const chords = [chord(0, 2, 0, 'maj'), chord(2, 4, 7, 'maj')];
+
+  it('uses the audio duration when it is known and at least the chords', () => {
+    expect(timelineLength(chords, 5)).toBe(5);
+  });
+
+  it('falls back to the last chord end', () => {
+    expect(timelineLength(chords, undefined)).toBe(4);
+    expect(timelineLength(chords, Number.NaN)).toBe(4);
+    expect(timelineLength(chords, 3)).toBe(4);
+    expect(timelineLength([], undefined)).toBe(0);
+  });
+});
+
+describe('layoutBlocks', () => {
+  it('sizes blocks by duration and puts each numeral under its chord', () => {
+    const chords = [
+      chord(0, 2, 0, 'maj'),
+      rest(2, 3),
+      chord(3, 5, 7, 'maj'),
+      chord(5, 8, 9, 'min'),
+    ];
+    const numerals = [numeral(chords[0]!, 'I'), numeral(chords[2]!, 'V')];
+    const blocks = layoutBlocks(chords, numerals, 10);
+    expect(blocks.map((b) => [b.left, b.width])).toEqual([
+      [0, 0.2],
+      [0.2, 0.1],
+      [0.3, 0.2],
+      [0.5, 0.3],
+    ]);
+    expect(blocks.map((b) => [b.name, b.numeral])).toEqual([
+      ['C', 'I'],
+      ['N.C.', undefined],
+      ['G', 'V'],
+      ['Am', undefined],
+    ]);
+    expect(blocks[0]?.function).toBe('diatonic');
+  });
+
+  it('spells chords with flats in a flat key', () => {
+    const chords = [chord(0, 1, 10, 'maj')];
+    expect(layoutBlocks(chords, [numeral(chords[0]!, 'IV', F_MAJOR)], 1)[0]?.name).toBe('Bb');
+  });
+
+  it('lays out nothing on an empty timeline', () => {
+    expect(layoutBlocks([chord(0, 0, 0, 'maj')], [], 0)).toEqual([]);
+  });
+});
+
+describe('blockIndexAt', () => {
+  const blocks = [
+    { start: 0, end: 1 },
+    { start: 1, end: 2.5 },
+    { start: 3, end: 4 },
+  ];
+
+  it('finds the block sounding at a time, start inclusive and end exclusive', () => {
+    expect(blockIndexAt(blocks, 0)).toBe(0);
+    expect(blockIndexAt(blocks, 0.99)).toBe(0);
+    expect(blockIndexAt(blocks, 1)).toBe(1);
+    expect(blockIndexAt(blocks, 3.5)).toBe(2);
+  });
+
+  it('gives -1 in a gap, before the first block or after the last', () => {
+    expect(blockIndexAt(blocks, 2.7)).toBe(-1);
+    expect(blockIndexAt(blocks, -1)).toBe(-1);
+    expect(blockIndexAt(blocks, 4)).toBe(-1);
+    expect(blockIndexAt([], 0)).toBe(-1);
+  });
+});
+
+describe('cadenceMarks', () => {
+  it('places each cadence at its arrival and names it in words', () => {
+    const marks = cadenceMarks(
+      [
+        { time: 2, type: 'authentic', from: 'V', to: 'I' },
+        { time: 6, type: 'deceptive', from: 'V', to: 'vi' },
+      ],
+      8,
+    );
+    expect(marks).toEqual([
+      { time: 2, left: 0.25, type: 'authentic', label: 'Authentic cadence, V to I' },
+      { time: 6, left: 0.75, type: 'deceptive', label: 'Deceptive cadence, V to vi' },
+    ]);
+    expect(cadenceMarks([{ time: 0, type: 'plagal', from: 'IV', to: 'I' }], 0)).toEqual([]);
+  });
+});
+
+describe('formatClock', () => {
+  it('writes minutes and seconds', () => {
+    expect(formatClock(0)).toBe('0:00');
+    expect(formatClock(9.9)).toBe('0:09');
+    expect(formatClock(65)).toBe('1:05');
+    expect(formatClock(Number.NaN)).toBe('0:00');
+    expect(formatClock(-3)).toBe('0:00');
+  });
+});

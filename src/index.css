@@ -64,6 +64,9 @@ body {
 }
 
 .upload-status {
+  display: grid;
+  justify-items: center;
+  gap: 1.5rem;
   min-height: 3rem;
 }
 
@@ -124,4 +127,138 @@ body {
   display: block;
   color: #8b949e;
   font-size: 0.9rem;
+}
+
+.timeline {
+  display: grid;
+  gap: 0.75rem;
+  width: min(60rem, calc(100vw - 2rem));
+}
+
+.timeline audio {
+  width: 100%;
+}
+
+.timeline-scroll {
+  overflow-x: auto;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  background: #161b22;
+}
+
+.timeline-track {
+  position: relative;
+  height: 6.5rem;
+}
+
+.timeline-cadences,
+.timeline-chords {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-chords li {
+  position: absolute;
+  top: 1.75rem;
+  bottom: 0.5rem;
+  padding: 0 1px;
+}
+
+.chord {
+  display: grid;
+  align-content: center;
+  gap: 0.2rem;
+  width: 100%;
+  height: 100%;
+  padding: 0 0.25rem;
+  overflow: hidden;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  background: #21262d;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chord:hover {
+  border-color: #58a6ff;
+}
+
+.chord:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: -2px;
+}
+
+.chord[aria-current] {
+  border-color: #58a6ff;
+  background: #1f3a5f;
+}
+
+.chord-name {
+  font-weight: 600;
+}
+
+.chord-numeral {
+  color: #8b949e;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 0.9rem;
+}
+
+.chord[data-function='secondary'] .chord-numeral {
+  color: #d2a8ff;
+}
+
+.chord[data-function='borrowed'] .chord-numeral {
+  color: #ffa657;
+}
+
+.chord[data-function='chromatic'] .chord-numeral {
+  color: #ff7b72;
+}
+
+.cadence {
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  padding-left: 0.25rem;
+  border-left: 2px solid;
+  font-size: 0.7rem;
+  line-height: 1.2rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.cadence[data-type='authentic'] {
+  color: #3fb950;
+}
+
+.cadence[data-type='plagal'] {
+  color: #58a6ff;
+}
+
+.cadence[data-type='deceptive'] {
+  color: #e3b341;
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #f0f6fc;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.timeline-hint,
+.timeline-empty {
+  margin: 0;
+  color: #8b949e;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }
