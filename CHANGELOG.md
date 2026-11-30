@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- M0 gate verdict: go, provisional on the full-band check ([ADR 0011](docs/adr/0011-m0-gate-verdict.md)). GuitarSet passes key, chords, tempo on steady grooves and speed; the five FMA mixes analyse in 1.6–1.8 s per 4 minutes and await labels.
 - Evaluation set of five CC BY 4.0 full-band mixes from the Free Music Archive (audio not committed): `npm run import:fma -- --download` fetches and converts them, `labels/fma/` holds a label file per track to fill in by ear, and `npm run eval -- --set realset/fma` scores the labelled ones. Beats are scored only on pieces with tapped beats.
 
 - Chord templates gain seventh-chord variants (major and dominant seventh over major triads, minor seventh over minor), and the switch cost drops to 0.15. GuitarSet MajMin 66.6% → 72.8% (jazz 48% → 60%, funk 46% → 56%), key exact 72.0% → 77.5%, numerals 56.3% → 63.2%; synthetic MajMin 98.2% unchanged, root 98.3% → 96.4% (leading-tone chords read as dominant sevenths).
