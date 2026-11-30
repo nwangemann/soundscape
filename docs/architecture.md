@@ -3,7 +3,7 @@
 ## Layers
 
 - `src/core`: pure TypeScript. Pitch maths, signal features, key, chord and beat detection, theory rules. No React and no DOM, so everything here runs and is unit-tested in Node, and the evaluation scripts call the same code the app does.
-- `src/worker` (from milestone 1): runs `src/core` on decoded audio in a Web Worker, so the interface stays responsive during analysis.
+- `src/worker`: decodes a file on the main thread and runs `src/core` on it in a Web Worker, so the interface stays responsive during analysis. Described below.
 - `src/ui` (from milestone 1): upload, progress and the results page.
 - `src/testset`: the synthetic test set. Progressions written as data, expanded to exact ground truth, arranged into notes and rendered by a small additive synth. Pure TypeScript like `src/core`, and only used by tests and scripts, never by the app.
 - `src/eval`: scoring. Metrics compare an analysis with the ground truth; analyzers are what gets scored; `guitarset.ts` reads GuitarSet's JAMS annotations; `fma.ts` reads the hand labels for the Free Music Archive mixes. Used by tests and scripts only.
@@ -11,7 +11,8 @@
 
 ## Core modules
 
-- `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. Detectors are added to it one at a time; so far it reports the key, the chords with their Roman numerals and cadences, the tempo and the beat times.
+- `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. Detectors are added to it one at a time; so far it reports the key, the chords with their Roman numerals and cadences, the tempo and the beat times. An optional `onProgress` callback is called after each of its six stages (chroma, onsets, beats, chords, keys, harmony), with the share of stages done.
+- `mono.ts`: mixes decoded channels to mono by averaging them.
 - `dsp.ts`: downsampling to 11–12 kHz (windowed-sinc low-pass, then every 2nd, 3rd or 4th sample), a Hann window and a radix-2 FFT.
 - `chroma.ts`: the chromagram. 0.34 s Hann frames every 85 ms; each note from C2 to B6 sums the FFT bins within half a semitone of it, and its amplitude (square root of its energy) is added to its pitch class.
 - `key.ts`: key detection, described below.
@@ -24,6 +25,17 @@
 - `mode.ts`: the seven diatonic modes, their scales, and keys (`parseKey("D dorian")`).
 - `chord.ts`: chord qualities as intervals, named with Harte shorthands (`maj`, `min`, `7`, `hdim7`…) so labels such as `G:7` match the syntax MIREX chord evaluation uses.
 - `roman.ts`: Roman numeral → chord in a key. Degrees count in the key's own scale ("VI" in A minor is F, "VII" in G mixolydian is F); case sets major or minor; `b`/`#` shift the root; diminished vii in minor takes the raised leading tone; "V7/V" reads the numeral in the major key of its target.
+
+## Analysis worker
+
+The app analyses a file in four steps ([ADR 0012](adr/0012-analysis-worker.md)):
+
+1. `src/worker/client.ts` decodes the file with `OfflineAudioContext.decodeAudioData` at its own sample rate. This runs on the main thread, because workers have no audio context.
+2. It copies each channel out of the `AudioBuffer` and transfers the copies to a new module worker, `src/worker/analysis.worker.ts`.
+3. The worker mixes the channels to mono, runs `analyze()` and posts a `progress` message after each stage. The messages are typed in `src/worker/protocol.ts`.
+4. The worker posts one `result` message (the analysis and the time it took) or one `error` message. The client then closes the worker.
+
+The file is never uploaded, and no part of it leaves the device. The page shows a file input, a progress bar and a one-line summary: main key, tempo, number of chords and analysis time. The upload and results interface replaces this in the next steps.
 
 ## Key detection
 
@@ -102,3 +114,4 @@ Current core on it: key exact 77.5%, close 90.3% (58.2% and 88.1% before the cho
 
 - Unit tests (`*.test.ts` next to the code) cover `src/core`.
 - `e2e/smoke.spec.ts` builds the app, serves it with `vite preview` and checks it loads in Chromium.
+- `e2e/analysis.spec.ts` renders a synthetic test-set piece (I–V–vi–IV in G major, 112 BPM) to WAV in Node and gives it to the file input. It checks that an analysis worker starts and that the summary shows G major at 112 BPM.

@@ -49,21 +49,47 @@ export interface Audio {
   readonly sampleRate: number;
 }
 
+/** The steps of `analyze()`, in the order they run. */
+export const ANALYSIS_STAGES = ['chroma', 'onsets', 'beats', 'chords', 'keys', 'harmony'] as const;
+export type AnalysisStage = (typeof ANALYSIS_STAGES)[number];
+
+/** Reported after each stage of `analyze()` ends; `fraction` is the share of stages done, 0–1. */
+export interface AnalysisProgress {
+  readonly stage: AnalysisStage;
+  readonly fraction: number;
+}
+
+export interface AnalyzeOptions {
+  readonly onProgress?: (progress: AnalysisProgress) => void;
+}
+
 /** Analyse a recording. Detectors are added here one by one: so far key, chords with Roman numerals and cadences, tempo and beats. */
-export function analyze(audio: Audio): Analysis {
+export function analyze(audio: Audio, options: AnalyzeOptions = {}): Analysis {
+  const report = (stage: AnalysisStage) =>
+    options.onProgress?.({
+      stage,
+      fraction: (ANALYSIS_STAGES.indexOf(stage) + 1) / ANALYSIS_STAGES.length,
+    });
   const chroma = chromagram(audio);
+  report('chroma');
   const onsets = onsetEnvelope(audio);
+  report('onsets');
   const rough = estimateTempo(onsets);
   const beats = rough === undefined ? [] : trackBeats(onsets, rough);
   const tempo = tempoFromBeats(beats) ?? rough;
+  report('beats');
   const chords = trackChords(chroma, beats);
+  report('chords');
   const keys = refineKeysWithChords(trackKeys(chroma), chroma, chords);
+  report('keys');
   const numerals = labelNumerals(chords, keys);
+  const cadences = findCadences(numerals);
+  report('harmony');
   return {
     keys,
     chords,
     numerals,
-    cadences: findCadences(numerals),
+    cadences,
     ...(tempo !== undefined && { tempo, beats }),
   };
 }
