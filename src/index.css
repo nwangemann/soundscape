@@ -17,6 +17,70 @@ body {
 .shell {
   display: grid;
   place-content: center;
+  justify-items: center;
+  gap: 1rem;
   min-height: 100dvh;
+  padding: 2rem 1rem;
   text-align: center;
+}
+
+.shell[data-dragging] {
+  background: #161b22;
+}
+
+.dropzone {
+  display: grid;
+  gap: 0.25rem;
+  width: min(32rem, 100%);
+  padding: 2.5rem 1.5rem;
+  border: 2px dashed #30363d;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.dropzone:hover,
+.dropzone:focus-within,
+.shell[data-dragging] .dropzone {
+  border-color: #58a6ff;
+}
+
+.dropzone:focus-within {
+  outline: 2px solid #58a6ff;
+  outline-offset: 2px;
+}
+
+.dropzone[aria-disabled] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.dropzone-prompt {
+  font-size: 1.1rem;
+}
+
+.dropzone-hint {
+  color: #8b949e;
+  font-size: 0.9rem;
+}
+
+.upload-status {
+  min-height: 3rem;
+}
+
+.progress progress {
+  width: min(32rem, 100%);
+}
+
+[role='alert'] {
+  max-width: 32rem;
+  color: #ffa198;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

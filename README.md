@@ -2,13 +2,13 @@
 
 The music theory of your recording. Drop in an audio file and get a readable breakdown: key and mode, tempo, a chord timeline with Roman numerals, cadences, and plain-language explanations of what the harmony is doing. Analysis runs in your browser; the file never leaves your device.
 
-> Status: early development. The first milestone is an accuracy spike: measure key, chord and tempo detection against a test set with exact ground truth before building any product interface. The synthetic test set (`npm run testset`) and the evaluation harness (`npm run eval`) are in place; key detection (99% exact), tempo and beat tracking (tempo right on all 12 pieces), chord detection (98% major/minor recall), and Roman numerals and cadences on top of them work on it. On real recordings (GuitarSet, solo guitar), chords reach 73% major/minor recall, the exact key 78% and tempo 79% (92–100% on steady duple grooves, about half on triplet-feel songs), and a 4-minute song analyses in under 2 s. That passes the go/no-go gate ([ADR 0011](docs/adr/0011-m0-gate-verdict.md)), provisionally until five full-band mixes are labelled by ear and scored. The first product milestone has started: the app decodes a file and analyses it in a Web Worker, on the device.
+> Status: early development. The first milestone is an accuracy spike: measure key, chord and tempo detection against a test set with exact ground truth before building any product interface. The synthetic test set (`npm run testset`) and the evaluation harness (`npm run eval`) are in place; key detection (99% exact), tempo and beat tracking (tempo right on all 12 pieces), chord detection (98% major/minor recall), and Roman numerals and cadences on top of them work on it. On real recordings (GuitarSet, solo guitar), chords reach 73% major/minor recall, the exact key 78% and tempo 79% (92–100% on steady duple grooves, about half on triplet-feel songs), and a 4-minute song analyses in under 2 s. That passes the go/no-go gate ([ADR 0011](docs/adr/0011-m0-gate-verdict.md)), provisionally until five full-band mixes are labelled by ear and scored. The first product milestone has started: drop an audio file on the page or pick one, and the app decodes and analyses it in a Web Worker on the device, with progress, plain-language errors for files it can't read, and a one-line summary of key and tempo. A browser test checks that the page fetches nothing but its own code while it does.
 
 ## Stack
 
-- React 19 for the interface; analysis in plain TypeScript, later in a Web Worker
+- React 19 for the interface; analysis in plain TypeScript, run in a Web Worker
 - Vite 8, TypeScript 7 (strict), oxlint, Prettier
-- Vitest for unit tests, Playwright for a browser smoke test
+- Vitest for unit tests, Playwright for browser tests (upload, analysis, no network use)
 
 The analysis (key profiles, chroma, chord templates, beat tracking) is written in this repository, not taken from a library; see [docs/architecture.md](docs/architecture.md).
 

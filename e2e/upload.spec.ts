@@ -1,0 +1,101 @@
+import { expect, test, type Page } from '@playwright/test';
+import { renderClip } from './clip.ts';
+
+const clip = renderClip('pop-01-g-axis');
+
+// The callback passed to evaluateHandle runs in the browser; Node's types lack this DOM class.
+declare const DataTransfer: new () => { readonly items: { add(file: File): unknown } };
+
+/** Drop a file on the page the way a browser does when someone drags one in. */
+async function dropFile(page: Page, name: string, type: string, bytes: Buffer) {
+  const dataTransfer = await page.evaluateHandle(
+    ({ fileName, fileType, base64 }) => {
+      const binary = atob(base64);
+      const data = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([data], fileName, { type: fileType }));
+      return transfer;
+    },
+    { fileName: name, fileType: type, base64: bytes.toString('base64') },
+  );
+  const target = page.locator('main');
+  await target.dispatchEvent('dragenter', { dataTransfer });
+  await target.dispatchEvent('dragover', { dataTransfer });
+  await target.dispatchEvent('drop', { dataTransfer });
+}
+
+test('a picked clip is analysed and nothing but the app itself is fetched', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL ?? '').origin;
+  const requests: { method: string; url: string; body: boolean }[] = [];
+  // The context sees requests from the page and from its workers.
+  context.on('request', (request) =>
+    requests.push({ method: request.method(), url: request.url(), body: !!request.postData() }),
+  );
+  const sockets: string[] = [];
+  page.on('websocket', (socket) => sockets.push(socket.url()));
+  const workers: string[] = [];
+  page.on('worker', (worker) => workers.push(worker.url()));
+
+  await page.goto('/');
+  const loaded = requests.length;
+  await page.getByLabel('Audio file').setInputFiles({
+    name: `${clip.piece.id}.wav`,
+    mimeType: 'audio/wav',
+    buffer: clip.wav,
+  });
+
+  const output = page.getByRole('status', { name: 'Analysis' });
+  await expect(output).toBeVisible({ timeout: 30_000 });
+  await expect(output).toContainText('Key G major');
+  await expect(output).toContainText(`tempo ${clip.piece.bpm} BPM`);
+  expect(workers.some((url) => url.includes('analysis'))).toBe(true);
+
+  // Every request is a GET for the app's own page or build output; none carries data.
+  expect(sockets).toEqual([]);
+  for (const request of requests) {
+    const url = new URL(request.url);
+    if (url.protocol === 'blob:' || url.protocol === 'data:') continue;
+    expect(url.origin, request.url).toBe(origin);
+    expect(request.method, request.url).toBe('GET');
+    expect(request.body, request.url).toBe(false);
+    expect(url.pathname, request.url).toMatch(/^\/(?:$|favicon\.svg$|assets\/)/);
+  }
+  // After the page loaded, the only fetch is the worker's script.
+  const later = requests.slice(loaded).map((request) => new URL(request.url).pathname);
+  // Seeing that fetch also shows the listener catches worker requests.
+  expect(later.length).toBeGreaterThan(0);
+  for (const path of later) expect(path).toMatch(/^\/assets\/analysis\.worker-[\w-]+\.js$/);
+});
+
+test('a dropped clip is analysed', async ({ page }) => {
+  await page.goto('/');
+  await dropFile(page, `${clip.piece.id}.wav`, 'audio/wav', clip.wav);
+  await expect(page.getByRole('progressbar', { name: 'Progress' })).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Analysis' })).toContainText('Key G major', {
+    timeout: 30_000,
+  });
+});
+
+test('a dropped file that is not audio is refused in plain words', async ({ page }) => {
+  await page.goto('/');
+  await dropFile(page, 'notes.txt', 'text/plain', Buffer.from('not music'));
+  await expect(page.getByRole('alert')).toHaveText(
+    "notes.txt doesn't look like an audio file. Try a WAV, MP3, M4A, FLAC or OGG file.",
+  );
+});
+
+test('a damaged audio file gets a plain decode error', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Audio file').setInputFiles({
+    name: 'broken.wav',
+    mimeType: 'audio/wav',
+    buffer: Buffer.from('RIFF garbage that is not a wave file at all'),
+  });
+  await expect(page.getByRole('alert')).toContainText("couldn't read the audio in broken.wav");
+  // The picker still works afterwards.
+  await expect(page.getByLabel('Audio file')).toBeEnabled();
+});

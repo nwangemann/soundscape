@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { describeError, firstFile, rejectFile, stageLabel } from './files.ts';
+
+const file = (name: string, type = '', size = 1000) => ({ name, type, size });
+
+describe('rejectFile', () => {
+  it('accepts audio by MIME type', () => {
+    expect(rejectFile(file('song', 'audio/mpeg'))).toBeUndefined();
+    expect(rejectFile(file('clip.mp4', 'video/mp4'))).toBeUndefined();
+  });
+
+  it('accepts audio by extension when the browser gives no type', () => {
+    for (const name of ['a.flac', 'b.OPUS', 'c.m4a', 'd.aiff', 'e.wav'])
+      expect(rejectFile(file(name))).toBeUndefined();
+  });
+
+  it('rejects other files in plain words', () => {
+    expect(rejectFile(file('notes.txt', 'text/plain'))).toBe(
+      "notes.txt doesn't look like an audio file. Try a WAV, MP3, M4A, FLAC or OGG file.",
+    );
+    expect(rejectFile(file('photo.jpg', 'image/jpeg'))).toMatch(/doesn't look like an audio file/);
+    expect(rejectFile(file('README'))).toMatch(/doesn't look like an audio file/);
+  });
+
+  it('rejects an empty file', () => {
+    expect(rejectFile(file('silence.wav', 'audio/wav', 0))).toBe('silence.wav is empty.');
+  });
+});
+
+describe('describeError', () => {
+  const song = file('song.wav', 'audio/wav');
+
+  it('explains a failed decode without the browser jargon', () => {
+    const message = describeError(new Error('Unable to decode audio data'), song, 'decoding');
+    expect(message).toMatch(/couldn't read the audio in song\.wav/);
+    expect(message).not.toMatch(/Unable to decode/);
+  });
+
+  it('recognises an EncodingError at any stage', () => {
+    const error = { name: 'EncodingError', message: 'x' };
+    expect(describeError(error, song, 'chords')).toMatch(/couldn't read the audio/);
+  });
+
+  it('explains running out of memory', () => {
+    expect(describeError(new RangeError('Array buffer allocation failed'), song, 'decoding')).toBe(
+      'song.wav is too long to analyse in this browser: it ran out of memory. Try a shorter excerpt.',
+    );
+  });
+
+  it('passes on the message of a failure inside the analysis', () => {
+    expect(describeError(new Error('boom'), song, 'beats')).toBe(
+      'The analysis of song.wav stopped with an error: boom',
+    );
+    expect(describeError('odd', song, 'mono')).toMatch(/error: odd$/);
+  });
+});
+
+describe('stageLabel', () => {
+  it('names the step that runs next', () => {
+    expect(stageLabel('decoding')).toBe('Decoding the audio');
+    expect(stageLabel('mono')).toBe('Measuring pitch content');
+    expect(stageLabel('chroma')).toBe('Finding note onsets');
+    expect(stageLabel('keys')).toBe('Reading the harmony');
+    expect(stageLabel('harmony')).toBe('Finishing');
+  });
+});
+
+describe('firstFile', () => {
+  it('takes the first of several files and copes with none', () => {
+    expect(firstFile(['a', 'b'])).toBe('a');
+    expect(firstFile([])).toBeUndefined();
+    expect(firstFile(null)).toBeUndefined();
+  });
+});

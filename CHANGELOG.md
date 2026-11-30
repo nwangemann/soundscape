@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Upload screen: drop an audio file anywhere on the page or pick one; unsupported, empty and undecodable files get a plain-language message; progress names the step in progress. A Playwright test checks that the page and its worker fetch nothing but the app's own files while a clip is analysed.
 - M0 gate verdict: go, provisional on the full-band check ([ADR 0011](docs/adr/0011-m0-gate-verdict.md)). GuitarSet passes key, chords, tempo on steady grooves and speed; the five FMA mixes analyse in 1.6–1.8 s per 4 minutes and await labels.
 - Evaluation set of five CC BY 4.0 full-band mixes from the Free Music Archive (audio not committed): `npm run import:fma -- --download` fetches and converts them, `labels/fma/` holds a label file per track to fill in by ear, and `npm run eval -- --set realset/fma` scores the labelled ones. Beats are scored only on pieces with tapped beats.
 

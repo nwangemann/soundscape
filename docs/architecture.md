@@ -4,7 +4,7 @@
 
 - `src/core`: pure TypeScript. Pitch maths, signal features, key, chord and beat detection, theory rules. No React and no DOM, so everything here runs and is unit-tested in Node, and the evaluation scripts call the same code the app does.
 - `src/worker`: decodes a file on the main thread and runs `src/core` on it in a Web Worker, so the interface stays responsive during analysis. Described below.
-- `src/ui` (from milestone 1): upload, progress and the results page.
+- `src/ui`: the interface. So far the upload screen, described below; the results page follows.
 - `src/testset`: the synthetic test set. Progressions written as data, expanded to exact ground truth, arranged into notes and rendered by a small additive synth. Pure TypeScript like `src/core`, and only used by tests and scripts, never by the app.
 - `src/eval`: scoring. Metrics compare an analysis with the ground truth; analyzers are what gets scored; `guitarset.ts` reads GuitarSet's JAMS annotations; `fma.ts` reads the hand labels for the Free Music Archive mixes. Used by tests and scripts only.
 - `scripts`: Node scripts. `render-testset.ts` writes the test set to audio; `import-guitarset.ts` converts GuitarSet's annotations to the same ground truth; `import-fma.ts` downloads the FMA mixes, converts them to WAV and turns their labels into ground truth; `eval.ts` scores an analyzer on either set.
@@ -35,7 +35,13 @@ The app analyses a file in four steps ([ADR 0012](adr/0012-analysis-worker.md)):
 3. The worker mixes the channels to mono, runs `analyze()` and posts a `progress` message after each stage. The messages are typed in `src/worker/protocol.ts`.
 4. The worker posts one `result` message (the analysis and the time it took) or one `error` message. The client then closes the worker.
 
-The file is never uploaded, and no part of it leaves the device. The page shows a file input, a progress bar and a one-line summary: main key, tempo, number of chords and analysis time. The upload and results interface replaces this in the next steps.
+The file is never uploaded, and no part of it leaves the device.
+
+## Upload screen
+
+- `src/ui/Upload.tsx`: the whole page is a drop target, so a file dropped beside the box is analysed instead of the browser opening it. The box is the label of a visually hidden file input, so a click or the keyboard opens the file picker. Only the first of several files is used, and new files are refused while an analysis runs.
+- `src/ui/files.ts`: the rules behind the screen, pure TypeScript and unit-tested. `rejectFile` turns away empty files and files that are neither an audio MIME type nor a known audio extension (browsers often leave the type of FLAC and Opus files empty) before anything is decoded. `describeError` turns a failure into a sentence: a decode failure says the file may be damaged or in a format the browser can't decode, running out of memory suggests a shorter excerpt, and a fault inside the analysis passes on its message. `stageLabel` names the step in progress.
+- `src/App.tsx` shows the progress `analyzeFile()` reports as a bar and a line ("Detecting chords… 50%"), then a one-line summary: main key, tempo, number of chords and analysis time. The results page replaces the summary in the next steps.
 
 ## Key detection
 
@@ -112,6 +118,6 @@ Current core on it: key exact 77.5%, close 90.3% (58.2% and 88.1% before the cho
 
 ## Testing
 
-- Unit tests (`*.test.ts` next to the code) cover `src/core`.
+- Unit tests (`*.test.ts` next to the code) cover `src/core` and the upload rules in `src/ui/files.ts`.
 - `e2e/smoke.spec.ts` builds the app, serves it with `vite preview` and checks it loads in Chromium.
-- `e2e/analysis.spec.ts` renders a synthetic test-set piece (I–V–vi–IV in G major, 112 BPM) to WAV in Node and gives it to the file input. It checks that an analysis worker starts and that the summary shows G major at 112 BPM.
+- `e2e/upload.spec.ts` renders a synthetic test-set piece (I–V–vi–IV in G major, 112 BPM) to WAV in Node (`e2e/clip.ts`). Given to the file picker, it must start an analysis worker and give a summary of G major at 112 BPM, and every request the page and its workers make must be a GET, without a body, to the app's own origin for the page or its build output; after the page has loaded, the only request is the worker's script. Further tests drop the clip on the page, drop a text file (refused in plain words) and pick a damaged WAV (a plain decode error).
