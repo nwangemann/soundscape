@@ -1,0 +1,158 @@
+import type { ChordEstimate } from './analysis.ts';
+import type { Chord } from './chord.ts';
+import type { Chromagram } from './chroma.ts';
+
+/** Segment length when no beats were found. */
+const FALLBACK_SEGMENT = 0.5;
+
+export interface ChordOptions {
+  /**
+   * Cost of changing chord, in units of template similarity. Higher holds a chord through passing
+   * notes; lower follows quick changes.
+   */
+  readonly switchCost?: number;
+  /** A segment quieter than this share of the loud segments' energy is "N" (no chord). */
+  readonly silence?: number;
+  /** Exponent applied to each chroma value before matching; below 1 evens out loud notes. */
+  readonly compression?: number;
+}
+
+export const CHORD_DEFAULTS = {
+  switchCost: 0.2,
+  silence: 0.05,
+  compression: 1,
+} as const satisfies Required<ChordOptions>;
+
+/** Candidate labels: 0–11 are C…B major, 12–23 are C…B minor, 24 is "N". */
+const LABELS = 25;
+const NO_CHORD = 24;
+
+function chordOfIndex(index: number): Chord | null {
+  if (index === NO_CHORD) return null;
+  return { root: index % 12, quality: index < 12 ? 'maj' : 'min' };
+}
+
+/** Unit-length binary triad templates for the 24 major and minor chords. */
+const TEMPLATES: readonly Float64Array[] = Array.from({ length: 24 }, (_, index) => {
+  const root = index % 12;
+  const third = index < 12 ? 4 : 3;
+  const template = new Float64Array(12);
+  for (const interval of [0, third, 7]) template[(root + interval) % 12] = 1 / Math.sqrt(3);
+  return template;
+});
+
+/**
+ * Segment boundaries: the beats, extended to the start and end of the audio with steps of the
+ * median beat period so the lead-in and tail are covered too. With fewer than two beats, fixed
+ * half-second steps.
+ */
+export function segmentBoundaries(beats: readonly number[], duration: number): number[] {
+  const inside = beats.filter((t) => t > 0 && t < duration);
+  if (inside.length < 2) {
+    const steps = Math.max(1, Math.round(duration / FALLBACK_SEGMENT));
+    return Array.from({ length: steps + 1 }, (_, i) => (i * duration) / steps);
+  }
+  const gaps = inside.slice(1).map((t, i) => t - (inside[i] ?? 0));
+  const period = gaps.toSorted((a, b) => a - b)[Math.floor(gaps.length / 2)] ?? FALLBACK_SEGMENT;
+
+  const before: number[] = [];
+  for (let t = (inside[0] ?? 0) - period; t > period / 2; t -= period) before.unshift(t);
+  const after: number[] = [];
+  for (let t = (inside.at(-1) ?? 0) + period; t < duration - period / 2; t += period) after.push(t);
+  return [0, ...before, ...inside, ...after, duration];
+}
+
+/** Mean chroma of the frames whose centres fall in [start, end); the nearest frame if none do. */
+function segmentChroma(chromagram: Chromagram, start: number, end: number): Float64Array {
+  const { frames, hop, offset } = chromagram;
+  const first = Math.max(0, Math.ceil((start - offset) / hop));
+  const last = Math.min(frames.length, Math.ceil((end - offset) / hop));
+  const sum = new Float64Array(12);
+  if (last <= first) {
+    const nearest = Math.min(frames.length - 1, Math.max(0, Math.round((start - offset) / hop)));
+    return Float64Array.from(frames[nearest] ?? sum);
+  }
+  for (let f = first; f < last; f++) {
+    const frame = frames[f];
+    if (frame) for (let i = 0; i < 12; i++) sum[i] = (sum[i] ?? 0) + (frame[i] ?? 0);
+  }
+  return sum.map((v) => v / (last - first));
+}
+
+/**
+ * Chord timeline from beat-synchronous chroma. Chroma is averaged between consecutive beats (see
+ * `segmentBoundaries`), each segment is scored by cosine similarity against the 24 major and minor
+ * triads, quiet segments are scored as "N", and a Viterbi pass picks the label sequence with the
+ * best total score minus `switchCost` per change. Adjacent equal labels are merged.
+ */
+export function trackChords(
+  chromagram: Chromagram,
+  beats: readonly number[],
+  options: ChordOptions = {},
+): ChordEstimate[] {
+  const { switchCost, silence, compression } = { ...CHORD_DEFAULTS, ...options };
+  const { frames, hop, offset } = chromagram;
+  const duration = offset + frames.length * hop;
+  if (frames.length === 0 || duration <= 0) return [];
+
+  const bounds = segmentBoundaries(beats, duration);
+  const chromas = bounds
+    .slice(1)
+    .map((end, i) =>
+      segmentChroma(chromagram, bounds[i] ?? 0, end).map((v) => Math.max(0, v) ** compression),
+    );
+  const energies = chromas.map((c) => c.reduce((a, b) => a + b, 0));
+  // Loud reference: the 90th percentile, so a single spike does not set the scale.
+  const loud = energies.toSorted((a, b) => a - b)[Math.floor(0.9 * (energies.length - 1))] ?? 0;
+
+  const emissions = chromas.map((chroma, s) => {
+    const out = new Float64Array(LABELS);
+    if (!((energies[s] ?? 0) > silence * loud)) {
+      out[NO_CHORD] = 1;
+      return out;
+    }
+    const norm = Math.hypot(...chroma);
+    TEMPLATES.forEach((template, k) => {
+      let dot = 0;
+      for (let i = 0; i < 12; i++) dot += (chroma[i] ?? 0) * (template[i] ?? 0);
+      out[k] = dot / norm;
+    });
+    return out;
+  });
+
+  // Viterbi: staying is free, changing costs `switchCost`.
+  let score = Float64Array.from(emissions[0] ?? new Float64Array(LABELS));
+  const back: Uint8Array[] = [];
+  for (let s = 1; s < emissions.length; s++) {
+    let best = 0;
+    for (let k = 1; k < LABELS; k++) if ((score[k] ?? 0) > (score[best] ?? 0)) best = k;
+    const from = new Uint8Array(LABELS);
+    const next = new Float64Array(LABELS);
+    for (let k = 0; k < LABELS; k++) {
+      const stay = score[k] ?? 0;
+      const move = (score[best] ?? 0) - switchCost;
+      from[k] = stay >= move ? k : best;
+      next[k] = Math.max(stay, move) + (emissions[s]?.[k] ?? 0);
+    }
+    back.push(from);
+    score = next;
+  }
+  let label = 0;
+  for (let k = 1; k < LABELS; k++) if ((score[k] ?? 0) > (score[label] ?? 0)) label = k;
+  const path = [label];
+  for (let s = back.length - 1; s >= 0; s--) {
+    label = back[s]?.[label] ?? label;
+    path.push(label);
+  }
+  path.reverse();
+
+  const out: { start: number; end: number; label: number }[] = [];
+  path.forEach((k, s) => {
+    const start = bounds[s] ?? 0;
+    const end = bounds[s + 1] ?? duration;
+    const last = out.at(-1);
+    if (last && last.label === k) last.end = end;
+    else out.push({ start, end, label: k });
+  });
+  return out.map(({ start, end, label: k }) => ({ start, end, chord: chordOfIndex(k) }));
+}

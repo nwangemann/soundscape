@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Chord detection: beat-synchronous chroma, 24 major/minor triad templates plus no-chord, Viterbi smoothing (`chords.ts`), reported by `analyze()`. Synthetic set: MajMin 98.2%, root 98.2%.
 - Project scaffold: Vite, React, strict TypeScript, oxlint, Prettier, Vitest, Playwright, commit hooks and docs.
 - Pitch helpers in `src/core/pitch.ts`: MIDI ↔ frequency, pitch classes and note-name parsing.
 - Theory core: modes and keys (`mode.ts`), chord qualities with Harte labels (`chord.ts`), Roman numerals including secondary chords (`roman.ts`).

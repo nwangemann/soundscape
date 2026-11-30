@@ -11,12 +11,13 @@
 
 ## Core modules
 
-- `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. Detectors are added to it one at a time; so far it reports the key, the tempo and the beat times.
+- `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. Detectors are added to it one at a time; so far it reports the key, the chords, the tempo and the beat times.
 - `dsp.ts`: downsampling to 11–12 kHz (windowed-sinc low-pass, then every 2nd, 3rd or 4th sample), a Hann window and a radix-2 FFT.
 - `chroma.ts`: the chromagram. 0.34 s Hann frames every 85 ms; each note from C2 to B6 sums the FFT bins within half a semitone of it, and its amplitude (square root of its energy) is added to its pitch class.
 - `key.ts`: key detection, described below.
 - `onset.ts`: onset strength by spectral flux. 46 ms frames every 12 ms; each frame sums how much each log-magnitude bin rose since the last; a 1 s moving average is removed and the result scaled to unit variance.
 - `beat.ts`: tempo and beat tracking, described below.
+- `chords.ts`: chord detection, described below.
 - `pitch.ts`: MIDI note ↔ frequency in equal temperament (A4 = 440 Hz by default), pitch class of a note or frequency, and pitch-class names. The synth uses it to render notes; chroma features use it to sort spectral energy into the twelve pitch classes.
 
 - `mode.ts`: the seven diatonic modes, their scales, and keys (`parseKey("D dorian")`).
@@ -41,6 +42,14 @@ On the synthetic set it scores 92.2% exact and 99.6% close (MIREX 0.957). The mi
 3. Fit the final tempo as the slope of a straight line through beat number against beat time.
 
 On the synthetic set, tempo is within 4% on 11 of the 12 pieces with an audible beat, and within 4% at the right or a double/half tempo on all 12. Beat F-measure is 97.2%. The miss is a 76 BPM ballad of steady eighth notes, read at 152: a choice of metrical level where people tapping along disagree as well. Moving the prior's centre to fix it broke the 128 and 132 BPM pieces instead, so the standard 120 BPM prior stays. Analysis of a 4-minute 44.1 kHz song (key, tempo and beats) takes about 1.7 s in Node.
+
+## Chord detection
+
+1. Cut the audio into segments at the beats, extended to the start and end of the file with the median beat period; without beats, fixed 0.5 s segments.
+2. Average the chromagram frames in each segment and compare the result by cosine similarity with 24 triad templates (12 major, 12 minor). A segment below 5% of the loud segments' energy is "N", no chord.
+3. Choose the label sequence by Viterbi: total similarity minus a cost of 0.2 per change, then merge equal neighbours.
+
+The detector reports major and minor triads only. On the synthetic set it scores MajMin 98.2% and root 98.2%; the misses are fractions of a beat at chord changes and at the edges of the music. Fixed 0.5 s segments instead of beats score 93.4%. A higher switch cost holds chords past their changes (81.8% at 1), and the clean synthetic chords leave smoothing nothing to fix, so its value shows only on real recordings. Analysis of a 4-minute 44.1 kHz song (key, chords, tempo and beats) takes about 1.6 s in Node.
 
 ## Test set
 
@@ -67,7 +76,7 @@ The metrics follow MIREX conventions so scores compare with published results:
 - **Beats**: F-measure with a ±70 ms window, each reference beat matched at most once.
 - **Speed**: analysis time per minute of audio, projected to a 4-minute song.
 
-Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, tempo 12.5%. Current core: key exact 92.2%, tempo within 4% 91.7%, beat F 97.2%; chords not built yet.
+Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, tempo 12.5%. Current core: key exact 92.2%, MajMin 98.2%, tempo within 4% 91.7%, beat F 97.2%.
 
 ## Testing
 

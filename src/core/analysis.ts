@@ -1,5 +1,6 @@
 import type { Chord } from './chord.ts';
 import { chromagram } from './chroma.ts';
+import { trackChords } from './chords.ts';
 import { estimateTempo, tempoFromBeats, trackBeats } from './beat.ts';
 import { trackKeys } from './key.ts';
 import { onsetEnvelope } from './onset.ts';
@@ -39,12 +40,16 @@ export interface Audio {
   readonly sampleRate: number;
 }
 
-/** Analyse a recording. Detectors are added here one by one: so far key, tempo and beats. */
+/** Analyse a recording. Detectors are added here one by one: so far key, chords, tempo and beats. */
 export function analyze(audio: Audio): Analysis {
   const chroma = chromagram(audio);
   const onsets = onsetEnvelope(audio);
   const rough = estimateTempo(onsets);
   const beats = rough === undefined ? [] : trackBeats(onsets, rough);
   const tempo = tempoFromBeats(beats) ?? rough;
-  return { keys: trackKeys(chroma), ...(tempo !== undefined && { tempo, beats }) };
+  return {
+    keys: trackKeys(chroma),
+    chords: trackChords(chroma, beats),
+    ...(tempo !== undefined && { tempo, beats }),
+  };
 }
