@@ -19,6 +19,18 @@ function clicks(bpm: number, beats: number, start = 0.5) {
   return { audio: { samples, sampleRate: RATE }, times };
 }
 
+/** Twelve bars of a tresillo (accents on eighths 1, 4 and 7) over soft eighth notes. */
+function tresillo(bpm: number) {
+  const eighth = 30 / bpm;
+  const notes = Array.from({ length: 12 * 8 }, (_, i) => ({
+    start: 0.5 + i * eighth,
+    duration: 0.1,
+    midi: 64,
+    velocity: [0, 3, 6].includes(i % 8) ? 1 : 0.3,
+  }));
+  return { samples: render({ notes, drums: [] }, 0.5 + 96 * eighth + 1, RATE), sampleRate: RATE };
+}
+
 describe('onsetEnvelope', () => {
   it('peaks at each click', () => {
     const { audio, times } = clicks(100, 8);
@@ -41,6 +53,16 @@ describe('estimateTempo', () => {
     const { audio } = clicks(bpm, 40);
     const tempo = estimateTempo(onsetEnvelope(audio)) ?? 0;
     expect(Math.abs(tempo - bpm) / bpm).toBeLessThan(0.03);
+  });
+
+  it.each([90, 150])('reads a %d BPM tresillo at the beat, not its dotted period', (bpm) => {
+    const onsets = onsetEnvelope(tresillo(bpm));
+    const tempo = estimateTempo(onsets) ?? 0;
+    expect(Math.abs(tempo - bpm) / bpm).toBeLessThan(0.03);
+    // Autocorrelation at the beat alone, with the old 120 BPM prior, lands on another level.
+    const plain = { preferredBpm: 120, priorWidth: 1, halfWeight: 0, doubleWeight: 0 };
+    const misread = estimateTempo(onsets, plain) ?? 0;
+    expect(Math.abs(misread - bpm) / bpm).toBeGreaterThan(0.2);
   });
 
   it('gives up on silence', () => {

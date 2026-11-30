@@ -39,11 +39,11 @@ On the synthetic set, steps 1–4 score 92.2% exact; step 5 takes this to 99.2% 
 
 ## Tempo and beats
 
-1. Autocorrelate the onset envelope over lags from 40 to 240 BPM, weight each lag by a log-normal prior centred on 120 BPM with a width of one octave, and refine the peak by parabolic interpolation.
+1. Autocorrelate the onset envelope over lags from 40 to 240 BPM. Score each lag by its autocorrelation, plus the autocorrelation at half the lag (weight 1) and at twice the lag (weight 0.5), so a beat with periodic eighth notes and half bars beats a dotted or triplet period. Weight the score by a log-normal prior centred on 130 BPM with a width of 0.75 octaves, and refine the peak by parabolic interpolation ([ADR 0009](adr/0009-metrical-tempo-comb.md)).
 2. Place beats by dynamic programming (Ellis 2007): each frame scores its onset strength plus the best score one beat earlier, penalised by how far that gap strays from the tempo's period; backtracking gives the beats. Beats before the first clear onset or after the last are dropped.
 3. Fit the final tempo as the slope of a straight line through beat number against beat time.
 
-On the synthetic set, tempo is within 4% on 11 of the 12 pieces with an audible beat, and within 4% at the right or a double/half tempo on all 12. Beat F-measure is 97.2%. The miss is a 76 BPM ballad of steady eighth notes, read at 152: a choice of metrical level where people tapping along disagree as well. Moving the prior's centre to fix it broke the 128 and 132 BPM pieces instead, so the standard 120 BPM prior stays. Analysis of a 4-minute 44.1 kHz song (key, tempo and beats) takes about 1.7 s in Node.
+On the synthetic set, tempo is within 4% on all 12 pieces with an audible beat, and beat F-measure is 99.9%. Without the half- and double-lag terms, a 76 BPM ballad of steady eighth notes read at 152, and moving the prior alone broke other pieces. Analysis of a 4-minute 44.1 kHz song (key, tempo and beats) takes about 1.7 s in Node.
 
 ## Chord detection
 
@@ -88,13 +88,13 @@ The metrics follow MIREX conventions so scores compare with published results:
 - **Beats**: F-measure with a ±70 ms window, each reference beat matched at most once.
 - **Speed**: analysis time per minute of audio, projected to a 4-minute song.
 
-Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, numerals 21.9%, cadence F 0%, tempo 12.5%. Current core: key exact 99.2%, MajMin 98.2%, numerals 98.9%, cadence F 100%, tempo within 4% 91.7%, beat F 97.2%.
+Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, numerals 21.9%, cadence F 0%, tempo 12.5%. Current core: key exact 99.2%, MajMin 98.2%, numerals 98.9%, cadence F 100%, tempo within 4% 100%, beat F 99.9%.
 
 ## Real recordings
 
 `npm run eval -- --set realset/guitarset` scores the 180 accompaniment takes of GuitarSet: solo acoustic guitar, 91 minutes, five styles, with labels made by people (see [data sources](data-sources.md)). Run `npm run import:guitarset` once after unzipping it. Chords are scored against the lead sheet the player was given.
 
-Current core on it: key exact 72.1%, close 89.9% (58.2% and 88.1% before the chord-aware step); MajMin 66.0% (rock and singer-songwriter above 83%, funk and jazz about 46%); numerals 55.9%; cadence F 38.7%; tempo within 4% on 62.2%, with most misses at two-thirds, three-halves or half the tempo; beat F 55.9%; 1.6 s per 4-minute song. Key, chords and speed meet the gate here; tempo does not. [ADR 0007](adr/0007-first-real-recordings-guitarset.md) breaks the errors down.
+Current core on it: key exact 72.0%, close 90.0% (58.2% and 88.1% before the chord-aware step); MajMin 66.6% (rock and singer-songwriter above 85%, funk and jazz about 46%); numerals 56.3%; cadence F 42.7%; tempo within 4% on 79.4% (62.2% before the metrical comb), with most remaining misses at three halves of the tempo on slow triplet-feel songs or at half tempo on fast jazz; beat F 62.5%; 1.6 s per 4-minute song. Key, chords and speed meet the gate here. Tempo is right on steady duple grooves (bossa nova 100%, funk and rock 92%) and weak on triplet-feel songs (53%). [ADR 0007](adr/0007-first-real-recordings-guitarset.md) breaks the errors down.
 
 ## Testing
 
