@@ -366,6 +366,7 @@ export function scorePiece(truth: GroundTruth, analysis: Analysis): PieceScore {
     ...(truth.beatAudible &&
       analysis.tempo !== undefined && { tempo: scoreTempo(truth, analysis.tempo) }),
     ...(truth.beatAudible &&
+      truth.beats.length > 0 &&
       analysis.beats !== undefined && { beats: scoreBeats(truth.beats, analysis.beats) }),
   };
 }

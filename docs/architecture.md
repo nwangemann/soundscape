@@ -6,8 +6,8 @@
 - `src/worker` (from milestone 1): runs `src/core` on decoded audio in a Web Worker, so the interface stays responsive during analysis.
 - `src/ui` (from milestone 1): upload, progress and the results page.
 - `src/testset`: the synthetic test set. Progressions written as data, expanded to exact ground truth, arranged into notes and rendered by a small additive synth. Pure TypeScript like `src/core`, and only used by tests and scripts, never by the app.
-- `src/eval`: scoring. Metrics compare an analysis with the ground truth; analyzers are what gets scored; `guitarset.ts` reads GuitarSet's JAMS annotations. Used by tests and scripts only.
-- `scripts`: Node scripts. `render-testset.ts` writes the test set to audio; `import-guitarset.ts` converts GuitarSet's annotations to the same ground truth; `eval.ts` scores an analyzer on either set.
+- `src/eval`: scoring. Metrics compare an analysis with the ground truth; analyzers are what gets scored; `guitarset.ts` reads GuitarSet's JAMS annotations; `fma.ts` reads the hand labels for the Free Music Archive mixes. Used by tests and scripts only.
+- `scripts`: Node scripts. `render-testset.ts` writes the test set to audio; `import-guitarset.ts` converts GuitarSet's annotations to the same ground truth; `import-fma.ts` downloads the FMA mixes, converts them to WAV and turns their labels into ground truth; `eval.ts` scores an analyzer on either set.
 
 ## Core modules
 
@@ -95,6 +95,8 @@ Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%
 `npm run eval -- --set realset/guitarset` scores the 180 accompaniment takes of GuitarSet: solo acoustic guitar, 91 minutes, five styles, with labels made by people (see [data sources](data-sources.md)). Run `npm run import:guitarset` once after unzipping it. Chords are scored against the lead sheet the player was given.
 
 Current core on it: key exact 77.5%, close 90.3% (58.2% and 88.1% before the chord-aware step); MajMin 72.8% (rock and singer-songwriter about 86%, bossa nova 68.7%, jazz 60.3%, funk 55.8%); root 77.6%; numerals 63.2%; cadence F 47.6%; tempo within 4% on 79.4% (62.2% before the metrical comb), with most remaining misses at three halves of the tempo on slow triplet-feel songs or at half tempo on fast jazz; beat F 62.5%; 1.6 s per 4-minute song. Key, chords and speed meet the gate here. Tempo is right on steady duple grooves (bossa nova 100%, funk and rock 92%) and weak on triplet-feel songs (53%). [ADR 0007](adr/0007-first-real-recordings-guitarset.md) breaks the errors down.
+
+`npm run eval -- --set realset/fma` scores five full-band mixes from the Free Music Archive (indie rock, Americana, jazz-soul, funk, chiptune; 19 minutes). Their labels are written by ear in `labels/fma/<track>.json`: key changes and chord changes as start times with Harte chord labels, a BPM, and optionally tapped beats. Each key or chord lasts until the next one starts. Tracks without a key and chords yet are skipped; tempo is scored only with a BPM, and beats only with tapped beats. `labels/fma/tracks.json` lists each track's page, file and licence. The labels are still to be written, so there are no scores on this set yet.
 
 ## Testing
 

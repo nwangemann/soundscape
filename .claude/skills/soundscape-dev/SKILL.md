@@ -17,6 +17,7 @@ Node 24+ must be on PATH. If `node` is not found, add your Node install's `bin` 
 - `npx prettier --write <files>`: fixes formatting failures.
 - `npm run testset`: renders the synthetic test set to `testset/` (git-ignored, ~10 s).
 - `npm run eval [-- --analyzer core|oracle|constant] [--set dir] [--json file]`: scores the analysis on the synthetic set (default) or another set. Report its numbers in the commit message for any detection change.
+- `npm run import:fma [-- --download]`: fetches the five FMA mixes listed in `labels/fma/tracks.json` into git-ignored `realset/fma/` (~37 MB, converted to WAV with `afconvert` or `ffmpeg`) and writes ground truth for the tracks whose label file is filled in; then `npm run eval -- --set realset/fma`.
 - `npm run import:guitarset`: converts GuitarSet annotations in git-ignored `realset/guitarset/` (see `docs/data-sources.md`) to ground truth; then `npm run eval -- --set realset/guitarset` (~40 s, 180 clips).
 
 ## Preview pane

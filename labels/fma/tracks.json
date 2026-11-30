@@ -1,0 +1,59 @@
+{
+  "tracks": [
+    {
+      "id": "pipe-choir-sonzis-fm",
+      "artist": "Pipe Choir",
+      "title": "Sonzis FM",
+      "album": "Pipe Choir",
+      "style": "indie-rock",
+      "page": "https://freemusicarchive.org/music/Pipe_Choir/Pipe_Choir/Sonzis_FM/",
+      "file": "https://files.freemusicarchive.org/storage-freemusicarchive-org/music/WFMU/Pipe_Choir/Pipe_Choir/Pipe_Choir_-_08_-_Sonzis_FM.mp3",
+      "bytes": 7000966,
+      "licence": "CC BY 4.0"
+    },
+    {
+      "id": "neil-fernandes-it-is-what-it-is",
+      "artist": "Neil Fernandes",
+      "title": "It Is What It Is",
+      "album": "Signed And Sealed",
+      "style": "americana",
+      "page": "https://freemusicarchive.org/music/neil-fernandes/signed-and-sealed/it-is-what-it-is/",
+      "file": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/G1FyWpcR7TrhpQUuDsb4pXyQxrI0hxxYSCH4CCAb.mp3",
+      "bytes": 10125123,
+      "licence": "CC BY 4.0"
+    },
+    {
+      "id": "pierce-murphy-life-is-a-fine-line",
+      "artist": "Pierce Murphy",
+      "title": "Life Is A Fine Line",
+      "album": "Life Is A Fine Line",
+      "style": "jazz-soul",
+      "page": "https://freemusicarchive.org/music/Pierce_Murphy/life-is-a-fine-line/life-is-a-fine-line/",
+      "file": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/A4dXtbSBysJgnJt5lfgOuxq6pcfOnIyOolce389N.mp3",
+      "bytes": 3057664,
+      "licence": "CC BY 4.0"
+    },
+    {
+      "id": "amarent-back-to-the-seventies",
+      "artist": "Amarent",
+      "title": "Back to the Seventies",
+      "album": "Anew",
+      "style": "funk",
+      "page": "https://freemusicarchive.org/music/amarent/anew/back-to-the-seventies/",
+      "file": "https://files.freemusicarchive.org/storage-freemusicarchive-org/tracks/GBMhFAkaHIthJaz06Z1oCo1dvL9pK9dVUM5MyRQt.mp3",
+      "bytes": 7315834,
+      "licence": "CC BY 4.0"
+    },
+    {
+      "id": "rolemusic-the-pirate-and-the-dancer",
+      "artist": "Rolemusic",
+      "title": "The Pirate And The Dancer",
+      "album": "The Pirate And The Dancer",
+      "style": "electronic",
+      "page": "https://freemusicarchive.org/music/Rolemusic/The_Pirate_And_The_Dancer/04_rolemusic_-_the_pirate_and_the_dancer/",
+      "file": "https://files.freemusicarchive.org/storage-freemusicarchive-org/music/no_curator/Rolemusic/The_Pirate_And_The_Dancer/Rolemusic_-_04_-_The_Pirate_And_The_Dancer.mp3",
+      "bytes": 9777874,
+      "licence": "CC BY 4.0"
+    }
+  ]
+}

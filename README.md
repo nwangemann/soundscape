@@ -31,6 +31,7 @@ npm run test:e2e   # production build in headless Chromium
 npm run testset    # render the synthetic test set to testset/
 npm run eval       # score the analysis on it
 npm run import:guitarset && npm run eval -- --set realset/guitarset   # real recordings; see docs/data-sources.md
+npm run import:fma -- --download && npm run eval -- --set realset/fma   # labelled full-band mixes
 ```
 
 ## Docs

@@ -41,6 +41,10 @@ interface IndexEntry {
   truth: string;
 }
 const index = JSON.parse(readFileSync(indexPath, 'utf8')) as { pieces: IndexEntry[] };
+if (index.pieces.length === 0) {
+  console.error(`No pieces in ${indexPath}: nothing to score (are the labels filled in?).`);
+  process.exit(1);
+}
 
 /** Mix all channels down to mono. */
 function loadAudio(path: string): Audio {
