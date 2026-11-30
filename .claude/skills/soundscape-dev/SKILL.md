@@ -16,7 +16,8 @@ Node 24+ must be on PATH. If `node` is not found, add your Node install's `bin` 
 - `npm run test:e2e`: builds, serves on port 4175 and runs the Playwright smoke test.
 - `npx prettier --write <files>`: fixes formatting failures.
 - `npm run testset`: renders the synthetic test set to `testset/` (git-ignored, ~10 s).
-- `npm run eval [-- --analyzer core|oracle|constant] [--json file]`: scores the analysis on it. Report its numbers in the commit message for any detection change.
+- `npm run eval [-- --analyzer core|oracle|constant] [--set dir] [--json file]`: scores the analysis on the synthetic set (default) or another set. Report its numbers in the commit message for any detection change.
+- `npm run import:guitarset`: converts GuitarSet annotations in git-ignored `realset/guitarset/` (see `docs/data-sources.md`) to ground truth; then `npm run eval -- --set realset/guitarset` (~40 s, 180 clips).
 
 ## Preview pane
 
@@ -29,4 +30,6 @@ The workspace `.claude/launch.json` defines `soundscape-web` on port 5175, so it
 - Scripts run with Node 24's built-in TypeScript support, so imports inside `src/core` that scripts reach use explicit `.ts` extensions.
 - `git commit` runs the husky hook, which calls `npm`: export Node's PATH in the same command as the commit, or the hook fails with `npm: command not found`.
 - `testset/` is not rebuilt automatically. After changing anything in `src/testset` (pieces, arranger, synth), run `npm run testset` before `npm run eval`, or the eval scores the old audio.
+- commitlint rejects a sentence-case subject: write `feat: roman numerals…`, not `feat: Roman numerals…`.
+- Detection changes are scored on both sets: GuitarSet for the gate, the synthetic set to catch regressions.
 - Tuning scripts that sweep detector parameters belong in the scratchpad, not the repo; record the sweep's outcome in the ADR.
