@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Chord templates gain seventh-chord variants (major and dominant seventh over major triads, minor seventh over minor), and the switch cost drops to 0.15. GuitarSet MajMin 66.6% → 72.8% (jazz 48% → 60%, funk 46% → 56%), key exact 72.0% → 77.5%, numerals 56.3% → 63.2%; synthetic MajMin 98.2% unchanged, root 98.3% → 96.4% (leading-tone chords read as dominant sevenths).
 - Tempo scores each beat period with the autocorrelation at half and twice the period as well (a metrical comb), with the prior moved to 130 BPM and 0.75 octaves. GuitarSet tempo within 4% 62.2% → 79.4%, beat F 55.9% → 62.5%; synthetic tempo 11/12 → 12/12.
 - Chord-aware key: after chord detection, each key segment is re-decided between its key and its neighbours (relative, a fifth either way, parallel) from profile fit, diatonic chord share, tonic share and the closing chord. GuitarSet key exact 58.2% → 72.1%, numerals 45.4% → 55.9%; synthetic key exact 92.2% → 99.2%.
 - Real-recording evaluation on GuitarSet (CC BY 4.0, not committed): `npm run import:guitarset` converts its annotations, and `npm run eval -- --set realset/guitarset` scores them. First results: key exact 58.2%, close 88.1%, MajMin 66.0%, tempo within 4% 62.2%.

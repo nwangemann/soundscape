@@ -48,10 +48,10 @@ On the synthetic set, tempo is within 4% on all 12 pieces with an audible beat, 
 ## Chord detection
 
 1. Cut the audio into segments at the beats, extended to the start and end of the file with the median beat period; without beats, fixed 0.5 s segments.
-2. Average the chromagram frames in each segment and compare the result by cosine similarity with 24 triad templates (12 major, 12 minor). A segment below 5% of the loud segments' energy is "N", no chord.
-3. Choose the label sequence by Viterbi: total similarity minus a cost of 0.2 per change, then merge equal neighbours.
+2. Average the chromagram frames in each segment and compare the result by cosine similarity with 24 major and minor labels. Each label takes the best of its triad template and its seventh-chord variants: major seventh (weight 0.5) and minor seventh (0.75) over a major triad, minor seventh (0.5) over a minor one ([ADR 0010](adr/0010-seventh-chord-templates.md)). A segment below 5% of the loud segments' energy is "N", no chord.
+3. Choose the label sequence by Viterbi: total similarity minus a cost of 0.15 per change, then merge equal neighbours.
 
-The detector reports major and minor triads only. On the synthetic set it scores MajMin 98.2% and root 98.2%; the misses are fractions of a beat at chord changes and at the edges of the music. Fixed 0.5 s segments instead of beats score 93.4%. A higher switch cost holds chords past their changes (81.8% at 1), and the clean synthetic chords leave smoothing nothing to fix, so its value shows only on real recordings. Analysis of a 4-minute 44.1 kHz song (key, chords, tempo and beats) takes about 1.6 s in Node.
+The detector reports major and minor triads only. On the synthetic set it scores MajMin 98.2% and root 96.4%. The misses are fractions of a beat at chord changes and at the edges of the music, plus the leading-tone chords of the G minor piece: vii°7 and ii° match the dominant-seventh variant of D and F, a fifth or third away. Fixed 0.5 s segments instead of beats score 93.4%. A higher switch cost holds chords past their changes (81.8% at 1). The clean synthetic chords leave smoothing nothing to fix, so its value was set on real recordings. Analysis of a 4-minute 44.1 kHz song (key, chords, tempo and beats) takes about 1.6 s in Node.
 
 ## Roman numerals and cadences
 
@@ -88,13 +88,13 @@ The metrics follow MIREX conventions so scores compare with published results:
 - **Beats**: F-measure with a ±70 ms window, each reference beat matched at most once.
 - **Speed**: analysis time per minute of audio, projected to a 4-minute song.
 
-Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, numerals 21.9%, cadence F 0%, tempo 12.5%. Current core: key exact 99.2%, MajMin 98.2%, numerals 98.9%, cadence F 100%, tempo within 4% 100%, beat F 99.9%.
+Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, numerals 21.9%, cadence F 0%, tempo 12.5%. Current core: key exact 99.2%, MajMin 98.2%, numerals 98.9%, cadence F 98.8%, tempo within 4% 100%, beat F 99.9%.
 
 ## Real recordings
 
 `npm run eval -- --set realset/guitarset` scores the 180 accompaniment takes of GuitarSet: solo acoustic guitar, 91 minutes, five styles, with labels made by people (see [data sources](data-sources.md)). Run `npm run import:guitarset` once after unzipping it. Chords are scored against the lead sheet the player was given.
 
-Current core on it: key exact 72.0%, close 90.0% (58.2% and 88.1% before the chord-aware step); MajMin 66.6% (rock and singer-songwriter above 85%, funk and jazz about 46%); numerals 56.3%; cadence F 42.7%; tempo within 4% on 79.4% (62.2% before the metrical comb), with most remaining misses at three halves of the tempo on slow triplet-feel songs or at half tempo on fast jazz; beat F 62.5%; 1.6 s per 4-minute song. Key, chords and speed meet the gate here. Tempo is right on steady duple grooves (bossa nova 100%, funk and rock 92%) and weak on triplet-feel songs (53%). [ADR 0007](adr/0007-first-real-recordings-guitarset.md) breaks the errors down.
+Current core on it: key exact 77.5%, close 90.3% (58.2% and 88.1% before the chord-aware step); MajMin 72.8% (rock and singer-songwriter about 86%, bossa nova 68.7%, jazz 60.3%, funk 55.8%); root 77.6%; numerals 63.2%; cadence F 47.6%; tempo within 4% on 79.4% (62.2% before the metrical comb), with most remaining misses at three halves of the tempo on slow triplet-feel songs or at half tempo on fast jazz; beat F 62.5%; 1.6 s per 4-minute song. Key, chords and speed meet the gate here. Tempo is right on steady duple grooves (bossa nova 100%, funk and rock 92%) and weak on triplet-feel songs (53%). [ADR 0007](adr/0007-first-real-recordings-guitarset.md) breaks the errors down.
 
 ## Testing
 

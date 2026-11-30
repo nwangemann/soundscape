@@ -15,12 +15,21 @@ export interface ChordOptions {
   readonly silence?: number;
   /** Exponent applied to each chroma value before matching; below 1 evens out loud notes. */
   readonly compression?: number;
+  /**
+   * Weight of the seventh in the seventh-chord variants of each triad: the major seventh over a
+   * major triad, the minor seventh over a minor one. 0 matches plain triads only.
+   */
+  readonly seventhWeight?: number;
+  /** Weight of the minor seventh over a major triad (the dominant seventh variant). */
+  readonly dominantWeight?: number;
 }
 
 export const CHORD_DEFAULTS = {
-  switchCost: 0.2,
+  switchCost: 0.15,
   silence: 0.05,
   compression: 1,
+  seventhWeight: 0.5,
+  dominantWeight: 0.75,
 } as const satisfies Required<ChordOptions>;
 
 /** Candidate labels: 0–11 are C…B major, 12–23 are C…B minor, 24 is "N". */
@@ -32,14 +41,40 @@ function chordOfIndex(index: number): Chord | null {
   return { root: index % 12, quality: index < 12 ? 'maj' : 'min' };
 }
 
-/** Unit-length binary triad templates for the 24 major and minor chords. */
-const TEMPLATES: readonly Float64Array[] = Array.from({ length: 24 }, (_, index) => {
-  const root = index % 12;
-  const third = index < 12 ? 4 : 3;
-  const template = new Float64Array(12);
-  for (const interval of [0, third, 7]) template[(root + interval) % 12] = 1 / Math.sqrt(3);
-  return template;
-});
+/** A unit-length template with the given weight on each interval above the root. */
+function template(root: number, weights: readonly (readonly [number, number])[]): Float64Array {
+  const out = new Float64Array(12);
+  for (const [interval, weight] of weights) out[(root + interval) % 12] = weight;
+  const norm = Math.hypot(...out);
+  return out.map((v) => v / norm);
+}
+
+/**
+ * Templates for each of the 24 major and minor labels: the triad, and the triad with a seventh at
+ * reduced weight (major: major and dominant seventh; minor: minor seventh). A label scores its
+ * best-matching variant, so a played G7 or Cmaj7 still reads as G or C.
+ */
+export function chordTemplates(seventhWeight: number, dominantWeight: number): Float64Array[][] {
+  return Array.from({ length: 24 }, (_, index) => {
+    const root = index % 12;
+    const minor = index >= 12;
+    const triad: [number, number][] = [
+      [0, 1],
+      [minor ? 3 : 4, 1],
+      [7, 1],
+    ];
+    const sevenths: [number, number][] = minor
+      ? [[10, seventhWeight]]
+      : [
+          [11, seventhWeight],
+          [10, dominantWeight],
+        ];
+    return [
+      template(root, triad),
+      ...sevenths.filter(([, w]) => w > 0).map((seventh) => template(root, [...triad, seventh])),
+    ];
+  });
+}
 
 /**
  * Segment boundaries: the beats, extended to the start and end of the audio with steps of the
@@ -82,7 +117,7 @@ function segmentChroma(chromagram: Chromagram, start: number, end: number): Floa
 /**
  * Chord timeline from beat-synchronous chroma. Chroma is averaged between consecutive beats (see
  * `segmentBoundaries`), each segment is scored by cosine similarity against the 24 major and minor
- * triads, quiet segments are scored as "N", and a Viterbi pass picks the label sequence with the
+ * triads (each label taking its best triad or seventh-chord variant), quiet segments are scored as "N", and a Viterbi pass picks the label sequence with the
  * best total score minus `switchCost` per change. Adjacent equal labels are merged.
  */
 export function trackChords(
@@ -90,7 +125,11 @@ export function trackChords(
   beats: readonly number[],
   options: ChordOptions = {},
 ): ChordEstimate[] {
-  const { switchCost, silence, compression } = { ...CHORD_DEFAULTS, ...options };
+  const { switchCost, silence, compression, seventhWeight, dominantWeight } = {
+    ...CHORD_DEFAULTS,
+    ...options,
+  };
+  const templates = chordTemplates(seventhWeight, dominantWeight);
   const { frames, hop, offset } = chromagram;
   const duration = offset + frames.length * hop;
   if (frames.length === 0 || duration <= 0) return [];
@@ -112,10 +151,14 @@ export function trackChords(
       return out;
     }
     const norm = Math.hypot(...chroma);
-    TEMPLATES.forEach((template, k) => {
-      let dot = 0;
-      for (let i = 0; i < 12; i++) dot += (chroma[i] ?? 0) * (template[i] ?? 0);
-      out[k] = dot / norm;
+    templates.forEach((variants, k) => {
+      let best = -Infinity;
+      for (const variant of variants) {
+        let dot = 0;
+        for (let i = 0; i < 12; i++) dot += (chroma[i] ?? 0) * (variant[i] ?? 0);
+        best = Math.max(best, dot / norm);
+      }
+      out[k] = best;
     });
     return out;
   });

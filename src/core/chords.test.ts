@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chordLabel } from './chord';
 import type { Chromagram } from './chroma';
-import { segmentBoundaries, trackChords } from './chords';
+import { chordTemplates, segmentBoundaries, trackChords } from './chords';
 
 const HOP = 0.1;
 
@@ -34,7 +34,44 @@ describe('segmentBoundaries', () => {
   });
 });
 
+/** Pitch classes a template uses. */
+const nonzero = (t: Float64Array) => [...t.keys()].filter((i) => (t[i] ?? 0) > 0);
+
+describe('chordTemplates', () => {
+  it('gives major labels a major- and a dominant-seventh variant, minor labels a minor seventh', () => {
+    const templates = chordTemplates(0.5, 0.75);
+    expect(templates).toHaveLength(24);
+    expect(templates[7]?.map(nonzero)).toEqual([
+      [2, 7, 11],
+      [2, 6, 7, 11],
+      [2, 5, 7, 11],
+    ]);
+    expect(templates[12 + 9]?.map(nonzero)).toEqual([
+      [0, 4, 9],
+      [0, 4, 7, 9],
+    ]);
+    for (const variant of templates.flat()) expect(Math.hypot(...variant)).toBeCloseTo(1, 12);
+  });
+
+  it('keeps plain triads only when the seventh weights are 0', () => {
+    expect(chordTemplates(0, 0).every((variants) => variants.length === 1)).toBe(true);
+  });
+});
+
 describe('trackChords', () => {
+  it('reads a Cmaj7 voicing as C, where plain triads hear E minor', () => {
+    const frame = new Float64Array(12);
+    [frame[0], frame[4], frame[7], frame[11]] = [0.9, 1, 1, 1];
+    const chroma: Chromagram = {
+      frames: Array.from({ length: 20 }, () => frame),
+      hop: HOP,
+      offset: 0,
+    };
+    expect(labels(trackChords(chroma, []))).toEqual(['C:maj']);
+    const plain = { seventhWeight: 0, dominantWeight: 0 };
+    expect(labels(trackChords(chroma, [], plain))).toEqual(['E:min']);
+  });
+
   it('reads I–IV–V–I in C with beats', () => {
     const chroma = chromagramOf([
       { pcs: [0, 4, 7], seconds: 2 },
