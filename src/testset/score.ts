@@ -49,11 +49,15 @@ export interface TimedChord {
   readonly key: string;
 }
 
-/** Exact answers for one rendered piece. Times are in seconds from the start of the audio. */
+/**
+ * Answers for one recording: exact for a rendered piece, hand-annotated for a real one. Times are
+ * in seconds from the start of the audio.
+ */
 export interface GroundTruth {
   readonly id: string;
   readonly title: string;
-  readonly style: Style;
+  /** A synthetic piece's `Style`, or a real recording's genre, e.g. "bossa-nova". */
+  readonly style: string;
   readonly bpm: number;
   readonly beatsPerBar: number;
   /**

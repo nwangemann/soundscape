@@ -6,8 +6,8 @@
 - `src/worker` (from milestone 1): runs `src/core` on decoded audio in a Web Worker, so the interface stays responsive during analysis.
 - `src/ui` (from milestone 1): upload, progress and the results page.
 - `src/testset`: the synthetic test set. Progressions written as data, expanded to exact ground truth, arranged into notes and rendered by a small additive synth. Pure TypeScript like `src/core`, and only used by tests and scripts, never by the app.
-- `src/eval`: scoring. Metrics compare an analysis with the ground truth; analyzers are what gets scored. Used by tests and scripts only.
-- `scripts`: Node scripts. `render-testset.ts` writes the test set to audio; `eval.ts` scores an analyzer on it.
+- `src/eval`: scoring. Metrics compare an analysis with the ground truth; analyzers are what gets scored; `guitarset.ts` reads GuitarSet's JAMS annotations. Used by tests and scripts only.
+- `scripts`: Node scripts. `render-testset.ts` writes the test set to audio; `import-guitarset.ts` converts GuitarSet's annotations to the same ground truth; `eval.ts` scores an analyzer on either set.
 
 ## Core modules
 
@@ -88,6 +88,12 @@ The metrics follow MIREX conventions so scores compare with published results:
 - **Speed**: analysis time per minute of audio, projected to a 4-minute song.
 
 Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, numerals 21.9%, cadence F 0%, tempo 12.5%. Current core: key exact 92.2%, MajMin 98.2%, numerals 91.7%, cadence F 97.5%, tempo within 4% 91.7%, beat F 97.2%.
+
+## Real recordings
+
+`npm run eval -- --set realset/guitarset` scores the 180 accompaniment takes of GuitarSet: solo acoustic guitar, 91 minutes, five styles, with labels made by people (see [data sources](data-sources.md)). Run `npm run import:guitarset` once after unzipping it. Chords are scored against the lead sheet the player was given.
+
+Current core on it: key exact 58.2%, close 88.1%; MajMin 66.0% (rock and singer-songwriter above 83%, funk and jazz about 46%); numerals 45.4%; cadence F 27.9%; tempo within 4% on 62.2%, with most misses at two-thirds, three-halves or half the tempo; beat F 55.9%; 1.6 s per 4-minute song. Chords and speed meet the gate here; exact key and tempo do not. [ADR 0007](adr/0007-first-real-recordings-guitarset.md) breaks the errors down.
 
 ## Testing
 

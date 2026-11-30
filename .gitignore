@@ -35,3 +35,6 @@ coverage/
 
 # Rendered test set (npm run testset)
 /testset/
+
+# Downloaded real recordings (see docs/data-sources.md)
+/realset/

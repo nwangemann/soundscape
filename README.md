@@ -2,7 +2,7 @@
 
 The music theory of your recording. Drop in an audio file and get a readable breakdown: key and mode, tempo, a chord timeline with Roman numerals, cadences, and plain-language explanations of what the harmony is doing. Analysis runs in your browser; the file never leaves your device.
 
-> Status: early development. The first milestone is an accuracy spike: measure key, chord and tempo detection against a test set with exact ground truth before building any product interface. The synthetic test set (`npm run testset`) and the evaluation harness (`npm run eval`) are in place; key detection (92% exact), tempo and beat tracking (tempo right on 11 of 12 pieces), chord detection (98% major/minor recall), and Roman numerals and cadences on top of them work on it. Next is the go/no-go check on real recordings.
+> Status: early development. The first milestone is an accuracy spike: measure key, chord and tempo detection against a test set with exact ground truth before building any product interface. The synthetic test set (`npm run testset`) and the evaluation harness (`npm run eval`) are in place; key detection (92% exact), tempo and beat tracking (tempo right on 11 of 12 pieces), chord detection (98% major/minor recall), and Roman numerals and cadences on top of them work on it. On real recordings (GuitarSet, solo guitar), chords reach 66% major/minor recall and the key is close 88% of the time, but the exact key (58%) and tempo (62%) still fall short of the go/no-go bar.
 
 ## Stack
 
@@ -30,6 +30,7 @@ npm run check      # types, lint, formatting, unit tests, docs
 npm run test:e2e   # production build in headless Chromium
 npm run testset    # render the synthetic test set to testset/
 npm run eval       # score the analysis on it
+npm run import:guitarset && npm run eval -- --set realset/guitarset   # real recordings; see docs/data-sources.md
 ```
 
 ## Docs
