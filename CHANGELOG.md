@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Roman numerals and cadences (`harmony.ts`): each chord named in its detected key with its function (diatonic, secondary dominant, borrowed, chromatic); authentic, plagal and deceptive cadences. Numeral accuracy and cadence F-measure in the evaluation. Synthetic set: numerals 91.7%, cadence F 97.5%.
 - Chord detection: beat-synchronous chroma, 24 major/minor triad templates plus no-chord, Viterbi smoothing (`chords.ts`), reported by `analyze()`. Synthetic set: MajMin 98.2%, root 98.2%.
 - Project scaffold: Vite, React, strict TypeScript, oxlint, Prettier, Vitest, Playwright, commit hooks and docs.
 - Pitch helpers in `src/core/pitch.ts`: MIDI ↔ frequency, pitch classes and note-name parsing.

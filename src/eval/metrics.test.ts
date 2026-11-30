@@ -11,6 +11,9 @@ import {
   scoreKeys,
   scorePiece,
   scoreBeats,
+  scoreCadences,
+  scoreNumerals,
+  referenceNumerals,
   scoreTempo,
   summarize,
 } from './metrics';
@@ -188,6 +191,8 @@ describe('analyzers', () => {
     expect(summary.key).toEqual({ mirex: 1, exact: 1, close: 1 });
     expect(summary.chords?.root).toBeCloseTo(1, 9);
     expect(summary.chords?.majMin).toBeCloseTo(1, 9);
+    expect(summary.numerals?.accuracy).toBeCloseTo(1, 9);
+    expect(summary.cadences).toMatchObject({ precision: 1, recall: 1, fMeasure: 1 });
     const audible = PIECES.filter((p) => expandPiece(p).beatAudible).length;
     expect(summary.tempo).toEqual({
       correct: 1,
@@ -205,5 +210,31 @@ describe('analyzers', () => {
     expect(score.tempo).toBeUndefined();
     expect(score.beats).toBeUndefined();
     expect(score.key).toBeDefined();
+  });
+});
+
+describe('numerals and cadences', () => {
+  const truth = truthOf([{ key: 'C major', chords: 'I IV V7 I' }]);
+
+  it('scores numerals by time, so a wrong key costs every chord in it', () => {
+    const shifted = referenceNumerals(truth).map((n) => ({ ...n, numeral: 'x' }));
+    expect(scoreNumerals(truth, referenceNumerals(truth)).accuracy).toBe(1);
+    expect(scoreNumerals(truth, shifted).accuracy).toBe(0);
+    expect(scoreNumerals(truth, []).seconds).toBeCloseTo(8, 9);
+  });
+
+  it('matches cadences by type within the window', () => {
+    const at = truth.chords[3]?.start ?? 0;
+    expect(
+      scoreCadences(truth, [{ time: at + 0.2, type: 'authentic', from: 'V', to: 'I' }]),
+    ).toEqual({
+      hits: 1,
+      reference: 1,
+      estimated: 1,
+    });
+    expect(scoreCadences(truth, [{ time: at, type: 'plagal', from: 'IV', to: 'I' }]).hits).toBe(0);
+    expect(
+      scoreCadences(truth, [{ time: at + 0.5, type: 'authentic', from: 'V', to: 'I' }]).hits,
+    ).toBe(0);
   });
 });

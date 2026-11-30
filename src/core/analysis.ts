@@ -1,6 +1,12 @@
 import type { Chord } from './chord.ts';
 import { chromagram } from './chroma.ts';
 import { trackChords } from './chords.ts';
+import {
+  findCadences,
+  labelNumerals,
+  type CadenceEstimate,
+  type NumeralEstimate,
+} from './harmony.ts';
 import { estimateTempo, tempoFromBeats, trackBeats } from './beat.ts';
 import { trackKeys } from './key.ts';
 import { onsetEnvelope } from './onset.ts';
@@ -28,6 +34,9 @@ export interface ChordEstimate {
 export interface Analysis {
   readonly keys?: readonly KeyEstimate[];
   readonly chords?: readonly ChordEstimate[];
+  /** Each chord as a Roman numeral in its key, with its harmonic function. */
+  readonly numerals?: readonly NumeralEstimate[];
+  readonly cadences?: readonly CadenceEstimate[];
   /** Beats per minute. */
   readonly tempo?: number;
   /** Beat times in seconds. */
@@ -40,16 +49,21 @@ export interface Audio {
   readonly sampleRate: number;
 }
 
-/** Analyse a recording. Detectors are added here one by one: so far key, chords, tempo and beats. */
+/** Analyse a recording. Detectors are added here one by one: so far key, chords with Roman numerals and cadences, tempo and beats. */
 export function analyze(audio: Audio): Analysis {
   const chroma = chromagram(audio);
   const onsets = onsetEnvelope(audio);
   const rough = estimateTempo(onsets);
   const beats = rough === undefined ? [] : trackBeats(onsets, rough);
   const tempo = tempoFromBeats(beats) ?? rough;
+  const keys = trackKeys(chroma);
+  const chords = trackChords(chroma, beats);
+  const numerals = labelNumerals(chords, keys);
   return {
-    keys: trackKeys(chroma),
-    chords: trackChords(chroma, beats),
+    keys,
+    chords,
+    numerals,
+    cadences: findCadences(numerals),
     ...(tempo !== undefined && { tempo, beats }),
   };
 }

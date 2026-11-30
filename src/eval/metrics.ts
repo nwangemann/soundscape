@@ -1,5 +1,11 @@
 import type { Analysis, ChordEstimate, KeyEstimate } from '../core/analysis.ts';
 import type { Chord } from '../core/chord.ts';
+import {
+  findCadences,
+  labelNumerals,
+  type CadenceEstimate,
+  type NumeralEstimate,
+} from '../core/harmony.ts';
 import type { Mode } from '../core/mode.ts';
 import { pitchClass } from '../core/pitch.ts';
 import type { GroundTruth } from '../testset/score.ts';
@@ -204,6 +210,83 @@ export function scoreChords(truth: GroundTruth, estimates: readonly ChordEstimat
   };
 }
 
+// ---------- Roman numerals and cadences ----------
+
+/**
+ * Reference numerals: the true chords named in the true keys by the same rules the analysis uses,
+ * so this measures how far key and chord errors carry into the numerals. That the rules name
+ * the written numerals is checked by unit tests.
+ */
+export function referenceNumerals(truth: GroundTruth): NumeralEstimate[] {
+  const chords = truth.chords.map((c) => ({
+    start: c.start,
+    end: c.end,
+    chord: { root: c.root, quality: c.quality },
+  }));
+  return labelNumerals(chords, truth.keys);
+}
+
+export interface NumeralScore {
+  /** Seconds covered by a reference numeral. */
+  readonly seconds: number;
+  /** Share of those seconds where the estimated numeral (and so its key-relative reading) matches. */
+  readonly accuracy: number;
+}
+
+const numeralSpan = (n: NumeralEstimate) => ({ start: n.start, end: n.end, value: n.numeral });
+
+export function scoreNumerals(
+  truth: GroundTruth,
+  estimates: readonly NumeralEstimate[],
+): NumeralScore {
+  let seconds = 0;
+  let correct = 0;
+  overlay(
+    referenceNumerals(truth).map(numeralSpan),
+    estimates.map(numeralSpan),
+    0,
+    truth.duration,
+    (length, ref, est) => {
+      if (ref === undefined) return;
+      seconds += length;
+      if (est === ref) correct += length;
+    },
+  );
+  return { seconds, accuracy: seconds === 0 ? 0 : correct / seconds };
+}
+
+/** A detected cadence within this many seconds of a reference cadence of the same type is a hit. */
+export const CADENCE_WINDOW = 0.25;
+
+export interface CadenceScore {
+  readonly hits: number;
+  readonly reference: number;
+  readonly estimated: number;
+}
+
+/** Match cadences one to one by type, greedily in time, within the window. */
+export function scoreCadences(
+  truth: GroundTruth,
+  estimates: readonly CadenceEstimate[],
+): CadenceScore {
+  const reference = findCadences(referenceNumerals(truth));
+  const used = new Set<number>();
+  let hits = 0;
+  for (const cadence of estimates) {
+    const match = reference.findIndex(
+      (r, i) =>
+        !used.has(i) &&
+        r.type === cadence.type &&
+        Math.abs(r.time - cadence.time) <= CADENCE_WINDOW,
+    );
+    if (match >= 0) {
+      used.add(match);
+      hits++;
+    }
+  }
+  return { hits, reference: reference.length, estimated: estimates.length };
+}
+
 // ---------- Tempo ----------
 
 /** Allowed relative tempo error for a tempo to count as right (the go/no-go gate uses 4%). */
@@ -264,6 +347,8 @@ export function scoreBeats(reference: readonly number[], estimate: readonly numb
 export interface PieceScore {
   readonly key?: KeyScore;
   readonly chords?: ChordScore;
+  readonly numerals?: NumeralScore;
+  readonly cadences?: CadenceScore;
   readonly tempo?: TempoScore;
   readonly beats?: BeatScore;
 }
@@ -276,6 +361,8 @@ export function scorePiece(truth: GroundTruth, analysis: Analysis): PieceScore {
   return {
     ...(analysis.keys && { key: scoreKeys(truth, analysis.keys) }),
     ...(analysis.chords && { chords: scoreChords(truth, analysis.chords) }),
+    ...(analysis.numerals && { numerals: scoreNumerals(truth, analysis.numerals) }),
+    ...(analysis.cadences && { cadences: scoreCadences(truth, analysis.cadences) }),
     ...(truth.beatAudible &&
       analysis.tempo !== undefined && { tempo: scoreTempo(truth, analysis.tempo) }),
     ...(truth.beatAudible &&
@@ -289,6 +376,14 @@ export interface Summary {
   readonly pieces: number;
   readonly key?: { readonly mirex: number; readonly exact: number; readonly close: number };
   readonly chords?: { readonly majMin: number; readonly root: number };
+  readonly numerals?: { readonly accuracy: number };
+  readonly cadences?: {
+    readonly precision: number;
+    readonly recall: number;
+    readonly fMeasure: number;
+    /** Reference cadences in these pieces. */
+    readonly reference: number;
+  };
   readonly tempo?: {
     readonly correct: number;
     readonly correctAnyOctave: number;
@@ -308,9 +403,20 @@ function mean<T>(items: T[], value: (t: T) => number): number {
   return items.reduce((sum, t) => sum + value(t), 0) / items.length;
 }
 
+/** Precision and recall over all cadences in the set, since most pieces have only a few. */
+function pooledCadences(scores: readonly CadenceScore[]) {
+  const hits = scores.reduce((sum, c) => sum + c.hits, 0);
+  const reference = scores.reduce((sum, c) => sum + c.reference, 0);
+  const estimated = scores.reduce((sum, c) => sum + c.estimated, 0);
+  const precision = estimated === 0 ? 0 : hits / estimated;
+  const recall = reference === 0 ? 0 : hits / reference;
+  const fMeasure = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
+  return { precision, recall, fMeasure, reference };
+}
+
 /**
  * Combine piece scores. Key and chord shares are weighted by duration, as MIREX does; tempo shares
- * are per piece. Key and chords are summarised only if every piece has them; tempo and beats over
+ * are per piece; cadences are pooled. Key, chords, numerals and cadences are summarised only if every piece has them; tempo and beats over
  * the pieces that have them, since pieces without an audible beat are not scored for either.
  */
 export function summarize(scores: readonly PieceScore[]): Summary {
@@ -321,6 +427,8 @@ export function summarize(scores: readonly PieceScore[]): Summary {
 
   const keys = all((s) => s.key);
   const chords = all((s) => s.chords);
+  const numerals = all((s) => s.numerals);
+  const cadences = all((s) => s.cadences);
   const tempos = scores.flatMap((s) => (s.tempo ? [s.tempo] : []));
   const beats = scores.flatMap((s) => (s.beats ? [s.beats] : []));
   return {
@@ -358,6 +466,16 @@ export function summarize(scores: readonly PieceScore[]): Summary {
         ),
       },
     }),
+    ...(numerals && {
+      numerals: {
+        accuracy: weighted(
+          numerals,
+          (n) => n.seconds,
+          (n) => n.accuracy,
+        ),
+      },
+    }),
+    ...(cadences && { cadences: pooledCadences(cadences) }),
     ...(tempos.length > 0 && {
       tempo: {
         correct: mean(tempos, (t) => (t.correct ? 1 : 0)),

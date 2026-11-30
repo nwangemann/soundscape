@@ -1,5 +1,7 @@
 import { analyze, type Analysis, type Audio } from '../core/analysis.ts';
+import { findCadences, labelNumerals } from '../core/harmony.ts';
 import type { GroundTruth } from '../testset/score.ts';
+import { referenceNumerals } from './metrics.ts';
 
 /** Something the harness can score. Only the oracle looks at the ground truth. */
 export type Analyzer = (audio: Audio, truth: GroundTruth) => Analysis;
@@ -16,6 +18,8 @@ export const ANALYZERS = {
       end,
       chord: { root, quality },
     })),
+    numerals: referenceNumerals(truth),
+    cadences: findCadences(referenceNumerals(truth)),
     tempo: truth.bpm,
     beats: truth.beats,
   }),
@@ -23,11 +27,10 @@ export const ANALYZERS = {
   /** Always C major, a C chord and 120 BPM: the floor any detector has to beat. */
   constant: (audio) => {
     const end = audio.samples.length / audio.sampleRate;
-    return {
-      keys: [{ start: 0, end, tonic: 0, mode: 'major' }],
-      chords: [{ start: 0, end, chord: { root: 0, quality: 'maj' } }],
-      tempo: 120,
-    };
+    const keys = [{ start: 0, end, tonic: 0, mode: 'major' }] as const;
+    const chords = [{ start: 0, end, chord: { root: 0, quality: 'maj' } }] as const;
+    const numerals = labelNumerals(chords, keys);
+    return { keys, chords, numerals, cadences: findCadences(numerals), tempo: 120 };
   },
 } satisfies Record<string, Analyzer>;
 

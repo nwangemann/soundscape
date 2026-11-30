@@ -1,4 +1,5 @@
-// Score an analyzer on the rendered test set: key, chords (MajMin WCSR), tempo, and speed.
+// Score an analyzer on the rendered test set: key, chords (MajMin WCSR), numerals, cadences,
+// tempo, beats and speed.
 // Usage: npm run eval [-- --analyzer core|oracle|constant] [--set testset] [--json results.json]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -86,6 +87,8 @@ const header = [
   padLeft('mirex', 7),
   padLeft('majmin', 7),
   padLeft('root', 7),
+  padLeft('roman', 7),
+  padLeft('cad', 7),
   padLeft('bpm', 7),
   padLeft('err', 7),
   padLeft('beatF', 7),
@@ -102,6 +105,8 @@ for (const { id, score, analysisSeconds } of rows) {
       padLeft(score.key ? score.key.mirex.toFixed(2) : '—', 7),
       padLeft(percent(score.chords?.majMin), 7),
       padLeft(percent(score.chords?.root), 7),
+      padLeft(percent(score.numerals?.accuracy), 7),
+      padLeft(score.cadences ? `${score.cadences.hits}/${score.cadences.reference}` : '—', 7),
       padLeft(score.tempo ? score.tempo.estimate.toFixed(1) : '—', 7),
       padLeft(score.tempo ? percent(score.tempo.error) : '—', 7),
       padLeft(percent(score.beats?.fMeasure), 7),
@@ -114,6 +119,7 @@ const describe = (summary: Summary) =>
   [
     `key exact ${percent(summary.key?.exact)}, close ${percent(summary.key?.close)}, MIREX ${summary.key ? summary.key.mirex.toFixed(3) : '—'}`,
     `chords MajMin ${percent(summary.chords?.majMin)}, root ${percent(summary.chords?.root)}`,
+    `numerals ${percent(summary.numerals?.accuracy)}, cadence F ${percent(summary.cadences?.fMeasure)} (P ${percent(summary.cadences?.precision)}, R ${percent(summary.cadences?.recall)}, ${summary.cadences?.reference ?? 0} cadences)`,
     `tempo within ${TEMPO_TOLERANCE * 100}% ${percent(summary.tempo?.correct)} (any octave ${percent(summary.tempo?.correctAnyOctave)}), mean error ${percent(summary.tempo?.meanError)} over ${summary.tempo?.pieces ?? 0} pieces with an audible beat`,
     `beat F ${percent(summary.beats?.fMeasure)}`,
   ].join(' · ');

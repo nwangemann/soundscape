@@ -11,13 +11,14 @@
 
 ## Core modules
 
-- `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. Detectors are added to it one at a time; so far it reports the key, the chords, the tempo and the beat times.
+- `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. Detectors are added to it one at a time; so far it reports the key, the chords with their Roman numerals and cadences, the tempo and the beat times.
 - `dsp.ts`: downsampling to 11–12 kHz (windowed-sinc low-pass, then every 2nd, 3rd or 4th sample), a Hann window and a radix-2 FFT.
 - `chroma.ts`: the chromagram. 0.34 s Hann frames every 85 ms; each note from C2 to B6 sums the FFT bins within half a semitone of it, and its amplitude (square root of its energy) is added to its pitch class.
 - `key.ts`: key detection, described below.
 - `onset.ts`: onset strength by spectral flux. 46 ms frames every 12 ms; each frame sums how much each log-magnitude bin rose since the last; a 1 s moving average is removed and the result scaled to unit variance.
 - `beat.ts`: tempo and beat tracking, described below.
 - `chords.ts`: chord detection, described below.
+- `harmony.ts`: Roman numerals, harmonic function and cadences from the detected keys and chords, described below.
 - `pitch.ts`: MIDI note ↔ frequency in equal temperament (A4 = 440 Hz by default), pitch class of a note or frequency, and pitch-class names. The synth uses it to render notes; chroma features use it to sort spectral energy into the twelve pitch classes.
 
 - `mode.ts`: the seven diatonic modes, their scales, and keys (`parseKey("D dorian")`).
@@ -51,6 +52,14 @@ On the synthetic set, tempo is within 4% on 11 of the 12 pieces with an audible 
 
 The detector reports major and minor triads only. On the synthetic set it scores MajMin 98.2% and root 98.2%; the misses are fractions of a beat at chord changes and at the edges of the music. Fixed 0.5 s segments instead of beats score 93.4%. A higher switch cost holds chords past their changes (81.8% at 1), and the clean synthetic chords leave smoothing nothing to fix, so its value shows only on real recordings. Analysis of a 4-minute 44.1 kHz song (key, chords, tempo and beats) takes about 1.6 s in Node.
 
+## Roman numerals and cadences
+
+1. Read each chord in the detected key that holds its midpoint. Numerals are relative to that major or minor key: F in G mixolydian (read as G major) is "bVII". In minor, the major V counts as diatonic. Chromatic roots are flats in major (bIII, bVI, bVII, #IV) and sharps in minor (#III, #VI, bII).
+2. Give each chord a function: diatonic; secondary, for a major chord outside the key that moves down a fifth to a diatonic chord other than the tonic ("V/vi"); borrowed, for a chord diatonic in the parallel key (iv or bVII in major, IV or I in minor); otherwise chromatic.
+3. Find cadences in consecutive chords in the same key with no gap: authentic V–I, plagal IV–I or iv–I, deceptive V–vi (V–VI in minor). Half cadences need phrase boundaries and are not detected yet.
+
+On the synthetic set numerals score 91.7% and cadences F 97.5%. The loss is almost all key error: the secondary-dominant piece, read in G instead of C, scores 0% for numerals; the two modulations about 93%. Pop loops report each V–vi as deceptive and dorian i–IV vamps as plagal: the motion matches, though phrase position would decide whether a listener hears an ending.
+
 ## Test set
 
 `npm run testset` renders 16 pieces into `testset/` (git-ignored, about 27 MB, 10 s): for each piece a mono 16-bit WAV at 22 050 Hz and a JSON file with the exact answers.
@@ -72,11 +81,13 @@ The metrics follow MIREX conventions so scores compare with published results:
 
 - **Key**: scored second by second over the music, so a modulation counts in proportion to its length. Modes are read as major or minor (lydian and mixolydian as major, the rest as minor). Reported as the share of time in exactly the right key, the share that is "close" (right key, a fifth either way, or the relative key), and the MIREX weighted score: exact 1, a fifth above 0.5, relative 0.3, parallel 0.2.
 - **Chords**: weighted chord symbol recall on the major/minor vocabulary ("MajMin"). Sevenths count as their triad; silence before and after the music is "N" and must be labelled as no chord; diminished, augmented and suspended reference chords are left out. Also reported: root accuracy over the whole file. Totals are weighted by duration.
+- **Roman numerals**: share of time where the estimated numeral matches the true chords named by the same rules in the true keys, so key and chord errors both count. A unit test checks that the rules give the numerals the test set writes.
+- **Cadences**: matched by type within ±0.25 s, precision and recall pooled over the set.
 - **Tempo**: right if within 4% of the reference (the go/no-go threshold); double, half, triple and third tempo are reported separately as octave errors.
 - **Beats**: F-measure with a ±70 ms window, each reference beat matched at most once.
 - **Speed**: analysis time per minute of audio, projected to a 4-minute song.
 
-Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, tempo 12.5%. Current core: key exact 92.2%, MajMin 98.2%, tempo within 4% 91.7%, beat F 97.2%.
+Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, numerals 21.9%, cadence F 0%, tempo 12.5%. Current core: key exact 92.2%, MajMin 98.2%, numerals 91.7%, cadence F 97.5%, tempo within 4% 91.7%, beat F 97.2%.
 
 ## Testing
 
