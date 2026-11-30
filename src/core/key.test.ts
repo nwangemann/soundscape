@@ -5,7 +5,16 @@ import { expandPiece } from '../testset/score';
 import { render } from '../testset/synth';
 import { analyze } from './analysis';
 import type { Chromagram } from './chroma';
-import { KEY_PROFILES, keyCorrelations, keyOfIndex, trackKeys } from './key';
+import type { ChordEstimate, KeyEstimate } from './analysis';
+import type { Chord } from './chord';
+import {
+  KEY_PROFILES,
+  keyCorrelations,
+  keyOfIndex,
+  neighbourKeys,
+  refineKeysWithChords,
+  trackKeys,
+} from './key';
 
 /** Chroma of a scale's notes, tonic weighted double. */
 const scaleChroma = (tonic: number, steps: readonly number[]) => {
@@ -82,6 +91,65 @@ describe('trackKeys', () => {
       tonic: 9,
       mode: 'minor',
     });
+  });
+});
+
+/** Chords two seconds each, back to back. */
+const timeline = (chords: Chord[], from = 0): ChordEstimate[] =>
+  chords.map((chord, i) => ({ start: from + 2 * i, end: from + 2 * i + 2, chord }));
+const C = { root: 0, quality: 'maj' } as const;
+const Dm = { root: 2, quality: 'min' } as const;
+const E7 = { root: 4, quality: '7' } as const;
+const F = { root: 5, quality: 'maj' } as const;
+const G7 = { root: 7, quality: '7' } as const;
+const Am = { root: 9, quality: 'min' } as const;
+/** Equal energy in every pitch class: the profile has no say. */
+const flat = constantChromagram([[new Float64Array(12).fill(1), 40]]);
+const segment = (tonic: number, mode: 'major' | 'minor', start = 0, end = 16): KeyEstimate => ({
+  start,
+  end,
+  tonic,
+  mode,
+});
+
+describe('neighbourKeys', () => {
+  it('lists the key, its relative, the keys a fifth either way and the parallel', () => {
+    expect(neighbourKeys({ tonic: 0, tonality: 'major' })).toEqual([
+      { tonic: 0, tonality: 'major' },
+      { tonic: 9, tonality: 'minor' },
+      { tonic: 7, tonality: 'major' },
+      { tonic: 5, tonality: 'major' },
+      { tonic: 0, tonality: 'minor' },
+    ]);
+  });
+});
+
+describe('refineKeysWithChords', () => {
+  it('moves a fifth-above reading back to the tonic of a ii–V–I loop', () => {
+    const chords = timeline([Dm, G7, C, C, Dm, G7, C, C]);
+    expect(refineKeysWithChords([segment(7, 'major')], flat, chords)).toEqual([
+      segment(0, 'major'),
+    ]);
+  });
+
+  it('picks the relative minor when the chords centre on it', () => {
+    const chords = timeline([Am, Dm, E7, Am, Am, F, E7, Am]);
+    expect(refineKeysWithChords([segment(0, 'major')], flat, chords)).toEqual([
+      segment(9, 'minor'),
+    ]);
+  });
+
+  it('leaves a segment without major or minor chords alone', () => {
+    const chords: ChordEstimate[] = [{ start: 0, end: 16, chord: null }];
+    expect(refineKeysWithChords([segment(7, 'major')], flat, chords)).toEqual([
+      segment(7, 'major'),
+    ]);
+  });
+
+  it('merges neighbouring segments that end up in the same key', () => {
+    const chords = timeline([Dm, G7, C, C, Dm, G7, C, C]);
+    const keys = [segment(7, 'major', 0, 8), segment(0, 'major', 8, 16)];
+    expect(refineKeysWithChords(keys, flat, chords)).toEqual([segment(0, 'major')]);
   });
 });
 

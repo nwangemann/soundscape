@@ -8,7 +8,7 @@ import {
   type NumeralEstimate,
 } from './harmony.ts';
 import { estimateTempo, tempoFromBeats, trackBeats } from './beat.ts';
-import { trackKeys } from './key.ts';
+import { refineKeysWithChords, trackKeys } from './key.ts';
 import { onsetEnvelope } from './onset.ts';
 import type { Mode } from './mode.ts';
 
@@ -56,8 +56,8 @@ export function analyze(audio: Audio): Analysis {
   const rough = estimateTempo(onsets);
   const beats = rough === undefined ? [] : trackBeats(onsets, rough);
   const tempo = tempoFromBeats(beats) ?? rough;
-  const keys = trackKeys(chroma);
   const chords = trackChords(chroma, beats);
+  const keys = refineKeysWithChords(trackKeys(chroma), chroma, chords);
   const numerals = labelNumerals(chords, keys);
   return {
     keys,

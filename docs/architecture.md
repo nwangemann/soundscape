@@ -31,10 +31,11 @@
 2. Correlate each window with the 24 rotated Krumhansl–Kessler key profiles (12 major, 12 minor).
 3. Choose the key sequence by Viterbi: total correlation minus a cost of 4 for each change of key, so a passing secondary dominant does not register as a modulation but a lasting one does.
 4. For each resulting segment, keep the tonic and set major or minor by which third above it (3 or 4 semitones) carries more energy.
+5. Once chords are detected, re-decide each segment between its key, the relative key, the keys a fifth above and below, and the parallel key. The score is 0.5 × profile correlation, plus the share of chord time that is diatonic, plus the share on the tonic triad, plus 0.1 if the last chord is the tonic. Neighbouring segments that end up in the same key merge ([ADR 0008](adr/0008-chord-aware-key.md)).
 
 Temperley's corpus profiles were measured as an alternative and lost: 74% exact against 86%, mostly by naming the parent major scale for modal music. Results barely change for windows of 6–16 s and switch costs of 2–4. The third test (step 4) took exact accuracy from 85.9% to 92.2% by fixing D dorian, with no piece getting worse. The detector reports only major and minor; modes come later from the chords.
 
-On the synthetic set it scores 92.2% exact and 99.6% close (MIREX 0.957). The misses: the secondary-dominant piece in C reads as G major, a fifth away; the modulations switch a few seconds late. A 4-minute 44.1 kHz song takes under a second in Node. These are clean synthetic recordings, so real music will score lower.
+On the synthetic set, steps 1–4 score 92.2% exact; step 5 takes this to 99.2% exact and 99.6% close (MIREX 0.992). It fixes the secondary-dominant piece in C, which read as G major. The remaining misses are modulations that switch a few seconds late. A 4-minute 44.1 kHz song takes under a second in Node. These are clean synthetic recordings, so real music will score lower.
 
 ## Tempo and beats
 
@@ -87,13 +88,13 @@ The metrics follow MIREX conventions so scores compare with published results:
 - **Beats**: F-measure with a ±70 ms window, each reference beat matched at most once.
 - **Speed**: analysis time per minute of audio, projected to a 4-minute song.
 
-Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, numerals 21.9%, cadence F 0%, tempo 12.5%. Current core: key exact 92.2%, MajMin 98.2%, numerals 91.7%, cadence F 97.5%, tempo within 4% 91.7%, beat F 97.2%.
+Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, numerals 21.9%, cadence F 0%, tempo 12.5%. Current core: key exact 99.2%, MajMin 98.2%, numerals 98.9%, cadence F 100%, tempo within 4% 91.7%, beat F 97.2%.
 
 ## Real recordings
 
 `npm run eval -- --set realset/guitarset` scores the 180 accompaniment takes of GuitarSet: solo acoustic guitar, 91 minutes, five styles, with labels made by people (see [data sources](data-sources.md)). Run `npm run import:guitarset` once after unzipping it. Chords are scored against the lead sheet the player was given.
 
-Current core on it: key exact 58.2%, close 88.1%; MajMin 66.0% (rock and singer-songwriter above 83%, funk and jazz about 46%); numerals 45.4%; cadence F 27.9%; tempo within 4% on 62.2%, with most misses at two-thirds, three-halves or half the tempo; beat F 55.9%; 1.6 s per 4-minute song. Chords and speed meet the gate here; exact key and tempo do not. [ADR 0007](adr/0007-first-real-recordings-guitarset.md) breaks the errors down.
+Current core on it: key exact 72.1%, close 89.9% (58.2% and 88.1% before the chord-aware step); MajMin 66.0% (rock and singer-songwriter above 83%, funk and jazz about 46%); numerals 55.9%; cadence F 38.7%; tempo within 4% on 62.2%, with most misses at two-thirds, three-halves or half the tempo; beat F 55.9%; 1.6 s per 4-minute song. Key, chords and speed meet the gate here; tempo does not. [ADR 0007](adr/0007-first-real-recordings-guitarset.md) breaks the errors down.
 
 ## Testing
 

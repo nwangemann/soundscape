@@ -1,5 +1,8 @@
-import type { KeyEstimate } from './analysis.ts';
+import type { ChordEstimate, KeyEstimate } from './analysis.ts';
+import type { Chord } from './chord.ts';
 import type { Chromagram } from './chroma.ts';
+import { romanNumeral, tonalityOf, type KeyOf } from './harmony.ts';
+import { pitchClass } from './pitch.ts';
 
 interface Profile {
   readonly major: readonly number[];
@@ -155,4 +158,114 @@ function settleMode(
   const majorThird = energy((segment.tonic + 4) % 12);
   if (minorThird === majorThird) return segment;
   return { ...segment, mode: minorThird > majorThird ? 'minor' : 'major' };
+}
+
+export interface ChordKeyOptions {
+  readonly profile?: ProfileName;
+  /** Weight of the key profile's correlation with the segment's chroma. */
+  readonly profileWeight?: number;
+  /** Weight of the share of chord time that is diatonic in the candidate key. */
+  readonly diatonicWeight?: number;
+  /** Weight of the share of chord time spent on the candidate's tonic triad. */
+  readonly tonicWeight?: number;
+  /** Bonus when the segment's last chord is the candidate's tonic triad. */
+  readonly endingWeight?: number;
+}
+
+export const CHORD_KEY_DEFAULTS = {
+  profile: 'krumhansl',
+  profileWeight: 0.5,
+  diatonicWeight: 1,
+  tonicWeight: 1,
+  endingWeight: 0.1,
+} as const satisfies Required<ChordKeyOptions>;
+
+/** The keys a profile most often confuses with `key`: itself, relative, a fifth up and down, parallel. */
+export function neighbourKeys(key: KeyOf): KeyOf[] {
+  const relative: KeyOf =
+    key.tonality === 'major'
+      ? { tonic: pitchClass(key.tonic + 9), tonality: 'minor' }
+      : { tonic: pitchClass(key.tonic + 3), tonality: 'major' };
+  return [
+    key,
+    relative,
+    { tonic: pitchClass(key.tonic + 7), tonality: key.tonality },
+    { tonic: pitchClass(key.tonic + 5), tonality: key.tonality },
+    { tonic: key.tonic, tonality: key.tonality === 'major' ? 'minor' : 'major' },
+  ];
+}
+
+/**
+ * Re-decide each key segment's tonic from the chords in it. A pitch profile summed over a short
+ * ii–V or IV–I loop fits the neighbouring keys almost as well as the true one; the chords tell
+ * them apart. Each segment's key and its neighbours are scored by profile fit, the share of chord
+ * time that is diatonic, the share on the tonic triad, and whether the last chord is the tonic,
+ * and the best one wins. Segment boundaries are kept. Segments without major or minor chords are
+ * left as they are; neighbours that end up in the same key are merged.
+ */
+export function refineKeysWithChords(
+  segments: readonly KeyEstimate[],
+  chromagram: Chromagram,
+  chords: readonly ChordEstimate[],
+  options: ChordKeyOptions = {},
+): KeyEstimate[] {
+  const { profile, profileWeight, diatonicWeight, tonicWeight, endingWeight } = {
+    ...CHORD_KEY_DEFAULTS,
+    ...options,
+  };
+  const { frames, hop } = chromagram;
+  const refined = segments.map((segment) => {
+    const inside = chords.filter(
+      (c): c is ChordEstimate & { chord: Chord } =>
+        c.chord !== null &&
+        c.end > segment.start &&
+        c.start < segment.end &&
+        romanNumeral(c.chord, { tonic: 0, tonality: 'major' }) !== undefined,
+    );
+    if (inside.length === 0) return segment;
+    const total = inside.reduce((sum, c) => sum + c.end - c.start, 0);
+    const from = Math.max(0, Math.round(segment.start / hop));
+    const to = Math.min(frames.length, Math.round(segment.end / hop));
+    const sum = new Float64Array(12);
+    for (let f = from; f < to; f++) {
+      for (let i = 0; i < 12; i++) sum[i] = (sum[i] ?? 0) + (frames[f]?.[i] ?? 0);
+    }
+    const fit = keyCorrelations(sum, KEY_PROFILES[profile]);
+
+    const score = (key: KeyOf) => {
+      let diatonic = 0;
+      let tonic = 0;
+      for (const c of inside) {
+        const numeral = romanNumeral(c.chord, key);
+        if (numeral?.function !== 'diatonic') continue;
+        diatonic += c.end - c.start;
+        if (numeral.numeral === 'I' || numeral.numeral === 'i') tonic += c.end - c.start;
+      }
+      const last = inside.at(-1);
+      const ending = last && romanNumeral(last.chord, key)?.numeral;
+      const endsHome = ending === 'I' || ending === 'i' ? 1 : 0;
+      return (
+        profileWeight * (fit[(key.tonality === 'major' ? 0 : 12) + key.tonic] ?? 0) +
+        (diatonicWeight * diatonic) / total +
+        (tonicWeight * tonic) / total +
+        endingWeight * endsHome
+      );
+    };
+    let best = { tonic: segment.tonic, tonality: tonalityOf(segment.mode) };
+    let bestScore = -Infinity;
+    for (const key of neighbourKeys(best)) {
+      const s = score(key);
+      if (s > bestScore) [best, bestScore] = [key, s];
+    }
+    return { ...segment, tonic: best.tonic, mode: best.tonality };
+  });
+  // Neighbours that now share a key become one segment.
+  const merged: KeyEstimate[] = [];
+  for (const segment of refined) {
+    const last = merged.at(-1);
+    if (last && last.tonic === segment.tonic && last.mode === segment.mode) {
+      merged[merged.length - 1] = { ...last, end: segment.end };
+    } else merged.push(segment);
+  }
+  return merged;
 }
