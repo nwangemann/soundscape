@@ -1,0 +1,50 @@
+// Words for the results header. No React and no DOM types, so the wording is unit-tested in Node.
+import type { KeyEstimate } from '@/core/analysis.ts';
+import { keyName } from '@/core/mode.ts';
+
+/** The key segment that covers the most time; the first one wins a tie. */
+export function mainKey(keys: readonly KeyEstimate[] | undefined): KeyEstimate | undefined {
+  return keys?.reduce<KeyEstimate | undefined>(
+    (best, key) => (!best || key.end - key.start > best.end - best.start ? key : best),
+    undefined,
+  );
+}
+
+/** "A", "A and B", "A, B and C". */
+function list(items: readonly string[]): string {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+}
+
+/** How the header names the key and any change of key. */
+export interface KeySummary {
+  /** The main key, e.g. "A minor", or "Unknown" when no key was found. */
+  readonly name: string;
+  /** "modulates to D major", naming the other keys in the order they first appear; absent when the piece stays in one key. */
+  readonly note?: string;
+}
+
+export function summarizeKeys(keys: readonly KeyEstimate[] | undefined): KeySummary {
+  const main = mainKey(keys);
+  if (!main || !keys) return { name: 'Unknown' };
+  const name = keyName(main);
+  const others = [...new Set(keys.map(keyName))].filter((other) => other !== name);
+  return others.length === 0 ? { name } : { name, note: `modulates to ${list(others)}` };
+}
+
+/** Tempo rounded to whole beats per minute, e.g. "112 BPM". */
+export function formatTempo(bpm: number | undefined): string {
+  return bpm === undefined || !Number.isFinite(bpm) || bpm <= 0
+    ? 'Unknown'
+    : `${Math.round(bpm)} BPM`;
+}
+
+/** A short duration: "0.8 s" under 10 s, "12 s" under a minute, then "1 min 5 s". */
+export function formatDuration(seconds: number): string {
+  if (seconds < 9.95) return `${seconds.toFixed(1)} s`;
+  const whole = Math.round(seconds);
+  if (whole < 60) return `${whole} s`;
+  const minutes = Math.floor(whole / 60);
+  const rest = whole % 60;
+  return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
+}

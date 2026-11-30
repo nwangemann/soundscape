@@ -48,10 +48,15 @@ test('a picked clip is analysed and nothing but the app itself is fetched', asyn
     buffer: clip.wav,
   });
 
-  const output = page.getByRole('status', { name: 'Analysis' });
-  await expect(output).toBeVisible({ timeout: 30_000 });
-  await expect(output).toContainText('Key G major');
-  await expect(output).toContainText(`tempo ${clip.piece.bpm} BPM`);
+  const header = page.getByRole('status', { name: 'Analysis results' });
+  await expect(header).toBeVisible({ timeout: 30_000 });
+  await expect(header.getByRole('heading')).toHaveText(`${clip.piece.id}.wav`);
+  await expect(header.getByRole('term')).toHaveText(['Key', 'Tempo', 'Analysis time']);
+  await expect(header.getByRole('definition')).toHaveText([
+    'G major',
+    `${clip.piece.bpm} BPM`,
+    /^\d+(?:\.\d)? s$/,
+  ]);
   expect(workers.some((url) => url.includes('analysis'))).toBe(true);
 
   // Every request is a GET for the app's own page or build output; none carries data.
@@ -75,9 +80,9 @@ test('a dropped clip is analysed', async ({ page }) => {
   await page.goto('/');
   await dropFile(page, `${clip.piece.id}.wav`, 'audio/wav', clip.wav);
   await expect(page.getByRole('progressbar', { name: 'Progress' })).toBeVisible();
-  await expect(page.getByRole('status', { name: 'Analysis' })).toContainText('Key G major', {
-    timeout: 30_000,
-  });
+  await expect(
+    page.getByRole('status', { name: 'Analysis results' }).getByRole('definition').first(),
+  ).toHaveText('G major', { timeout: 30_000 });
 });
 
 test('a dropped file that is not audio is refused in plain words', async ({ page }) => {
