@@ -15,6 +15,8 @@ Node 24+ must be on PATH. If `node` is not found, add your Node install's `bin` 
 - `npm run check`: types, lint, formatting, unit tests and docs. Required before finishing.
 - `npm run test:e2e`: builds, serves on port 4175 and runs the Playwright smoke test.
 - `npx prettier --write <files>`: fixes formatting failures.
+- `npm run testset`: renders the synthetic test set to `testset/` (git-ignored, ~10 s).
+- `npm run eval [-- --analyzer core|oracle|constant] [--json file]`: scores the analysis on it. Report its numbers in the commit message for any detection change.
 
 ## Preview pane
 
@@ -25,3 +27,6 @@ The workspace `.claude/launch.json` defines `soundscape-web` on port 5175, so it
 - The Playwright preview server uses port 4175, not Vite's default 4173: elemental uses 4173, and `reuseExistingServer` would otherwise test the wrong app when both run.
 - Prettier realigns markdown tables. Find a table row by its first cell when editing it with a script, then run Prettier. `docs:check` catches a missing dependency row at commit time.
 - Scripts run with Node 24's built-in TypeScript support, so imports inside `src/core` that scripts reach use explicit `.ts` extensions.
+- `git commit` runs the husky hook, which calls `npm`: export Node's PATH in the same command as the commit, or the hook fails with `npm: command not found`.
+- `testset/` is not rebuilt automatically. After changing anything in `src/testset` (pieces, arranger, synth), run `npm run testset` before `npm run eval`, or the eval scores the old audio.
+- Tuning scripts that sweep detector parameters belong in the scratchpad, not the repo; record the sweep's outcome in the ADR.
