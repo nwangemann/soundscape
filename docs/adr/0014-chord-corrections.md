@@ -19,3 +19,4 @@ On real recordings about a quarter of chord time is wrong ([ADR 0011](0011-m0-ga
 - Corrections live only in memory for the open file; nothing is saved or sent anywhere.
 - The key shown in the header never changes from a correction. If listeners correct many chords toward another key, offering a key correction is the next step, not rerunning detection.
 - Corrections are not fed back into the evaluation; they are a listener's tool, not ground truth.
+- Amended 2026-12-01: a correction can leave two equal chords side by side. Numerals and cadences are now counted from the chords with such runs joined (`mergeRepeats`), and the timeline marks the later block as held. The chord list itself is not merged, so edit indices stay valid and each block can still be corrected or reset on its own.

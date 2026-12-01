@@ -31,6 +31,11 @@ export function chordLabel(chord: Chord): string {
   return `${pitchClassName(chord.root)}:${chord.quality}`;
 }
 
+/** Whether two chords are the same root and quality; two "no chord"s (null) are the same too. */
+export function sameChord(a: Chord | null, b: Chord | null): boolean {
+  return a === null || b === null ? a === b : a.root === b.root && a.quality === b.quality;
+}
+
 /** Pitch classes of a chord, root first. */
 export function chordPitchClasses(chord: Chord): number[] {
   return CHORD_INTERVALS[chord.quality].map((interval) => pitchClass(chord.root + interval));

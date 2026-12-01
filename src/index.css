@@ -233,6 +233,12 @@ body {
   font-weight: 600;
 }
 
+/* A block that holds on the chord before it: the name is quieter, as a tie on a lead sheet. */
+.chord[data-continues] .chord-name {
+  color: #8b949e;
+  font-weight: 400;
+}
+
 /* Confidence shading: a clear match is solid, a fairly clear one lighter, an unsure one faded
    with a dashed outline. Text keeps enough contrast to read at every level. */
 .chord[data-confidence='medium'] {

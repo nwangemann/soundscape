@@ -39,6 +39,11 @@ export interface ChordBlock {
   readonly level?: ConfidenceLevel;
   /** True when the listener set this chord by hand. */
   readonly userSet?: true;
+  /**
+   * True when this block holds on the chord before it (a correction left two equal chords side
+   * by side): the numeral sits on the first block of the run only.
+   */
+  readonly continues?: true;
 }
 
 /** The timeline's length: the audio's duration, or the last chord's end when that is later or the duration is unknown. */
@@ -54,24 +59,36 @@ const SAME_TIME = 1e-6;
 
 /**
  * Lay the chords out along a timeline of `length` seconds, each block as wide as its chord lasts,
- * with the numeral that starts at the same time beneath it. Chords are spelled with flats when the
- * numeral's key is written with flats or the numeral itself has a flat (♭VI in C is Ab).
+ * with the numeral that starts at the same time beneath it. A block inside a numeral that started
+ * earlier holds on that chord (`continues`). Chords are spelled with flats when the numeral's key
+ * is written with flats or the numeral itself has a flat (♭VI in C is Ab); a chord with no numeral
+ * (no chord, or one outside major and minor such as a diminished triad) is spelled from the key
+ * at its time.
  */
 export function layoutBlocks(
   chords: readonly ChordEstimate[],
   numerals: readonly NumeralEstimate[],
   length: number,
+  keys?: readonly KeyEstimate[],
 ): ChordBlock[] {
   if (!(length > 0)) return [];
   return chords.map((c) => {
     const numeral = numerals.find((n) => Math.abs(n.start - c.start) < SAME_TIME);
+    const held = numeral
+      ? undefined
+      : numerals.find((n) => n.start < c.start - SAME_TIME && c.start < n.end - SAME_TIME);
+    const spelledBy = numeral ?? held;
+    const flats = spelledBy
+      ? numeralFlats(spelledBy.numeral, spelledBy.key)
+      : flatsAt(keys, (c.start + c.end) / 2);
     return {
       start: c.start,
       end: c.end,
       left: c.start / length,
       width: (c.end - c.start) / length,
-      name: chordName(c.chord, numeralFlats(numeral?.numeral, numeral?.key)),
+      name: chordName(c.chord, flats),
       ...(numeral && { numeral: numeral.numeral, function: numeral.function }),
+      ...(held && { continues: true as const }),
       ...withLevel(c.confidence),
       ...(c.userSet && { userSet: true as const }),
     };

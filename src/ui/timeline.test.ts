@@ -139,6 +139,24 @@ describe('layoutBlocks', () => {
     expect(layoutBlocks(chords, [numeral(chords[0]!, 'IV', F_MAJOR)], 1)[0]?.name).toBe('Bb');
   });
 
+  it('spells a chord with no numeral from the key at its time', () => {
+    const keys = [{ start: 0, end: 2, tonic: 5, mode: 'major' as const }];
+    // A diminished triad on Bb has no major/minor numeral; in F major it is still Bb, not A#.
+    expect(layoutBlocks([chord(0, 1, 10, 'dim')], [], 2, keys)[0]?.name).toBe('Bb°');
+    expect(layoutBlocks([chord(0, 1, 10, 'dim')], [], 2)[0]?.name).toBe('A#°');
+  });
+
+  it('marks a block that holds on the numeral before it, spelled like that chord', () => {
+    const chords = [chord(0, 1, 10, 'maj'), chord(1, 2, 10, 'maj'), chord(2, 3, 0, 'maj')];
+    const held = { ...numeral(chords[0]!, 'IV', F_MAJOR), end: 2 };
+    const blocks = layoutBlocks(chords, [held, numeral(chords[2]!, 'V', F_MAJOR)], 3);
+    expect(blocks.map((b) => [b.name, b.numeral, b.continues])).toEqual([
+      ['Bb', 'IV', undefined],
+      ['Bb', undefined, true],
+      ['C', 'V', undefined],
+    ]);
+  });
+
   it('lays out nothing on an empty timeline', () => {
     expect(layoutBlocks([chord(0, 0, 0, 'maj')], [], 0)).toEqual([]);
   });

@@ -357,3 +357,41 @@ test('explanations describe the harmony, jump to their chords and follow a corre
   await expect(authentic).toHaveCount(1);
   await expect(authentic).toContainText('V to I (D to G): the strongest way to end a phrase.');
 });
+
+test('a correction that repeats the chord before it reads as one held chord', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Audio file').setInputFiles({
+    name: `${clip.piece.id}.wav`,
+    mimeType: 'audio/wav',
+    buffer: clip.wav,
+  });
+
+  const timeline = page.getByRole('region', { name: 'Chord timeline' });
+  const blocks = timeline.getByRole('list', { name: 'Chords' }).getByRole('button');
+  await expect(blocks.first()).toBeVisible({ timeout: 30_000 });
+  const names = await blocks.locator('.chord-name').allTextContents();
+  const index = names.findIndex((name, i) => name === 'Em' && names[i - 1] === 'D');
+  expect(index).toBeGreaterThan(0);
+  const target = blocks.nth(index);
+
+  // Em (vi) after D (V) set to D: one V held over both blocks, and the V–vi deceptive cadence
+  // there is gone.
+  const deceptiveBefore = await timeline
+    .getByRole('listitem')
+    .filter({ hasText: 'deceptive' })
+    .count();
+  await target.click();
+  const editor = timeline.getByRole('form', { name: /^Edit chord at / });
+  await editor.getByLabel('Root').selectOption({ label: 'D' });
+  await editor.getByLabel('Quality').selectOption({ label: 'Major' });
+  await editor.getByRole('button', { name: 'Apply' }).click();
+
+  await expect(target.locator('.chord-name')).toHaveText('D');
+  await expect(target).toHaveAttribute('data-continues', 'true');
+  await expect(target.locator('.chord-numeral')).toHaveText(' ');
+  await expect(target).toContainText('(held)');
+  await expect(blocks.nth(index - 1).locator('.chord-numeral')).toHaveText('V');
+  await expect(timeline.getByRole('listitem').filter({ hasText: 'deceptive' })).toHaveCount(
+    deceptiveBefore - 1,
+  );
+});

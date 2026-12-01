@@ -82,8 +82,8 @@ export function ChordTimeline({
   const chords = analysis.chords ?? NO_CHORDS;
   const length = timelineLength(chords, duration);
   const blocks = useMemo(
-    () => layoutBlocks(chords, analysis.numerals ?? [], length),
-    [chords, analysis.numerals, length],
+    () => layoutBlocks(chords, analysis.numerals ?? [], length, analysis.keys),
+    [chords, analysis.numerals, length, analysis.keys],
   );
   const marks = useMemo(
     () => cadenceMarks(analysis.cadences ?? [], length),
@@ -208,11 +208,12 @@ export function ChordTimeline({
                         data-function={block.function}
                         data-confidence={block.level}
                         data-source={block.userSet ? 'user' : 'detected'}
+                        data-continues={block.continues}
                         data-linked={(highlight && overlaps(block, highlight)) || undefined}
                         aria-current={index === current || undefined}
                         aria-pressed={index === selected}
                         tabIndex={index === Math.min(focused, blocks.length - 1) ? 0 : -1}
-                        title={`${block.name}${block.numeral ? ` (${block.numeral})` : ''} at ${formatClock(block.start)}${sureness ? ` · ${sureness}` : ''}`}
+                        title={`${block.name}${block.numeral ? ` (${block.numeral})` : ''}${block.continues ? ' (held)' : ''} at ${formatClock(block.start)}${sureness ? ` · ${sureness}` : ''}`}
                         onClick={() => {
                           seek(block.start);
                           setSelected(index);
@@ -227,6 +228,7 @@ export function ChordTimeline({
                       >
                         <span className="chord-name">{block.name}</span>
                         <span className="chord-numeral">{block.numeral ?? ' '}</span>
+                        {block.continues && <span className="visually-hidden">(held)</span>}
                         {block.userSet && <span className="visually-hidden">(set by you)</span>}
                         {block.level === 'low' && (
                           <span className="visually-hidden">(uncertain)</span>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Analysis, ChordEstimate } from './analysis';
 import type { Chord } from './chord';
-import { correctChord, reharmonize } from './correction';
+import { correctChord, mergeRepeats, reharmonize } from './correction';
 
 const maj = (root: number): Chord => ({ root, quality: 'maj' });
 const min = (root: number): Chord => ({ root, quality: 'min' });
@@ -63,5 +63,41 @@ describe('reharmonize', () => {
     expect(out.keys).toBe(DETECTED.keys);
     expect(out.tempo).toBe(120);
     expect(out.beats).toBe(DETECTED.beats);
+  });
+});
+
+describe('mergeRepeats', () => {
+  it('joins runs of the same chord, and of no chord, keeping the first one', () => {
+    const chords = [
+      at(0, maj(7), 0.9),
+      at(1, maj(7), 0.2),
+      at(2, null),
+      at(3, null),
+      at(4, maj(2)),
+    ];
+    expect(mergeRepeats(chords)).toEqual([
+      { start: 0, end: 2, chord: maj(7), confidence: 0.9 },
+      { start: 2, end: 4, chord: null, confidence: 0.1 },
+      at(4, maj(2)),
+    ]);
+  });
+
+  it('keeps chords apart across a gap and across a change of quality', () => {
+    const gap = [at(0, maj(7)), { ...at(2, maj(7)) }];
+    expect(mergeRepeats(gap)).toHaveLength(2);
+    expect(mergeRepeats([at(0, maj(7)), at(1, min(7))])).toHaveLength(2);
+  });
+});
+
+describe('reharmonize after a correction leaves equal neighbours', () => {
+  it('reads Em corrected to D (after D) as one V, not V then V', () => {
+    const chords = correctChord(LOOP, 2, maj(2));
+    const out = reharmonize(DETECTED, chords);
+    expect(out.chords).toHaveLength(4);
+    expect(out.numerals?.map((n) => [n.numeral, n.start, n.end])).toEqual([
+      ['I', 0, 1],
+      ['V', 1, 3],
+      ['IV', 3, 4],
+    ]);
   });
 });
