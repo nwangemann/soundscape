@@ -11,11 +11,14 @@ import {
   focusMove,
   formatClock,
   layoutBlocks,
+  sectionBands,
   timelineLength,
 } from './timeline.ts';
 
 /** Timeline scale: wide enough for a chord name in a one-beat block at most tempos. */
 const PIXELS_PER_SECOND = 48;
+/** Distinct section colours in the stylesheet; later labels reuse them in turn. */
+const SECTION_COLOURS = 6;
 const NO_CHORDS: readonly ChordEstimate[] = [];
 /** Seconds; well under a video frame, so the highlight never visibly leads the music. */
 const SEEK_SLACK = 0.005;
@@ -58,6 +61,9 @@ const percent = (share: number) => `${(share * 100).toFixed(4)}%`;
  * corrected chords are drawn solid with a marker. The chord list is one tab stop: the arrow keys,
  * Home and End move between chords, Enter or Space selects one.
  *
+ * Above the chords, a strip shows the sections of the form as labelled bands ("A", "B", "A"),
+ * one colour per label so repeats match; clicking one seeks to its start.
+ *
  * An explanation can ask it (through `ref`) to seek to a chord, and passes the range it is about
  * as `highlight`: those chords get an outline until another explanation is shown.
  */
@@ -89,9 +95,14 @@ export function ChordTimeline({
     () => cadenceMarks(analysis.cadences ?? [], length),
     [analysis.cadences, length],
   );
+  const sections = useMemo(
+    () => sectionBands(analysis.sections ?? [], length),
+    [analysis.sections, length],
+  );
   // A seek lands a hair before the time asked for (the browser rounds currentTime), so look a few
   // milliseconds ahead or the chord before the clicked one would read as sounding.
   const current = blockIndexAt(blocks, time + SEEK_SLACK);
+  const currentSection = blockIndexAt(sections, time + SEEK_SLACK);
   const anyUnsure = blocks.some((block) => block.level === 'low');
 
   // timeupdate fires only a few times a second; follow the audio clock every frame while playing.
@@ -175,8 +186,36 @@ export function ChordTimeline({
           <div className="timeline-scroll" ref={scroller}>
             <div
               className="timeline-track"
+              data-sections={sections.length > 0 || undefined}
               style={{ width: `max(100%, ${Math.ceil(length * PIXELS_PER_SECOND)}px)` }}
             >
+              {sections.length > 0 && (
+                <ol className="timeline-sections" aria-label="Sections">
+                  {sections.map((band, index) => (
+                    <li
+                      key={band.start}
+                      style={{ left: percent(band.left), width: percent(band.width) }}
+                    >
+                      <button
+                        type="button"
+                        className="section"
+                        data-colour={band.colour % SECTION_COLOURS}
+                        aria-current={index === currentSection || undefined}
+                        aria-label={band.description}
+                        title={band.description}
+                        onClick={() => seek(band.start)}
+                      >
+                        {band.label}
+                        {band.occurrence > 1 && (
+                          <span className="section-repeat" aria-hidden="true">
+                            {band.occurrence}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
               <ol className="timeline-cadences" aria-label="Cadences">
                 {marks.map((mark) => (
                   <li
@@ -248,7 +287,7 @@ export function ChordTimeline({
           <div className="timeline-hint">
             <p>
               {formatClock(time)} / {formatClock(length)} · Click a chord to jump to it and change
-              it.
+              it{sections.length > 0 ? ', or a section to jump to it' : ''}.
             </p>
             {edits > 0 && (
               <button type="button" onClick={() => onCorrect({ kind: 'undo' })}>

@@ -249,10 +249,16 @@ body {
 }
 
 .timeline-track {
+  --sections-height: 0rem;
   position: relative;
-  height: 6.5rem;
+  height: calc(6.5rem + var(--sections-height));
 }
 
+.timeline-track[data-sections] {
+  --sections-height: 1.75rem;
+}
+
+.timeline-sections,
 .timeline-cadences,
 .timeline-chords {
   margin: 0;
@@ -260,9 +266,76 @@ body {
   list-style: none;
 }
 
+.timeline-sections li {
+  position: absolute;
+  top: 0.25rem;
+  height: 1.5rem;
+  padding: 0 1px;
+}
+
+.section {
+  display: flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  width: 100%;
+  height: 100%;
+  padding: 0 0.4rem;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--section-colour, #30363d);
+  color: #f0f6fc;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.section:hover,
+.section[aria-current] {
+  border-color: #f0f6fc;
+}
+
+.section:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: -2px;
+}
+
+.section-repeat {
+  font-size: 0.65rem;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.section[data-colour='0'] {
+  --section-colour: #1f4f7a;
+}
+
+.section[data-colour='1'] {
+  --section-colour: #5a3a7a;
+}
+
+.section[data-colour='2'] {
+  --section-colour: #1e5a3c;
+}
+
+.section[data-colour='3'] {
+  --section-colour: #6e4a14;
+}
+
+.section[data-colour='4'] {
+  --section-colour: #7a2e3a;
+}
+
+.section[data-colour='5'] {
+  --section-colour: #2f5a5e;
+}
+
 .timeline-chords li {
   position: absolute;
-  top: 1.75rem;
+  top: calc(1.75rem + var(--sections-height));
   bottom: 0.5rem;
   padding: 0 1px;
 }
@@ -369,7 +442,7 @@ body {
 
 .cadence {
   position: absolute;
-  top: 0.25rem;
+  top: calc(0.25rem + var(--sections-height));
   bottom: 0.25rem;
   padding-left: 0.25rem;
   border-left: 2px solid;

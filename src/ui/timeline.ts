@@ -1,5 +1,5 @@
 // Layout and lookup for the chord timeline. No React and no DOM types, so it is unit-tested in Node.
-import type { ChordEstimate, KeyEstimate } from '@/core/analysis.ts';
+import type { ChordEstimate, KeyEstimate, SectionEstimate } from '@/core/analysis.ts';
 import type { Chord } from '@/core/chord.ts';
 import { chordName, numeralFlats, usesFlats } from '@/core/spelling.ts';
 import {
@@ -163,6 +163,59 @@ export function cadenceMarks(cadences: readonly CadenceEstimate[], length: numbe
     type: c.type,
     label: `${CADENCE_NAMES[c.type]} cadence, ${c.from} to ${c.to}`,
   }));
+}
+
+/** One section of the form on the timeline. `left` and `width` are shares of the whole timeline, 0–1. */
+export interface SectionBand {
+  readonly start: number;
+  readonly end: number;
+  readonly left: number;
+  readonly width: number;
+  readonly label: string;
+  /** Which time this label is heard: 1 for its first appearance, 2 for the first repeat… */
+  readonly occurrence: number;
+  /** Index of the label in order of first appearance, for a colour per label. */
+  readonly colour: number;
+  /** "Section A, second time, 0:16 to 0:32". */
+  readonly description: string;
+}
+
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+
+/** "second", or "9th" past the words. */
+function ordinal(n: number): string {
+  return ORDINALS[n - 1] ?? `${n}th`;
+}
+
+/**
+ * Lay the sections out along a timeline of `length` seconds, counting each label's appearances
+ * and giving each label a colour index in order of first appearance. Sections past the end are
+ * dropped and the last one is clipped to it.
+ */
+export function sectionBands(sections: readonly SectionEstimate[], length: number): SectionBand[] {
+  if (!(length > 0)) return [];
+  const seen = new Map<string, number>();
+  const colours = new Map<string, number>();
+  const bands: SectionBand[] = [];
+  for (const s of sections) {
+    const end = Math.min(s.end, length);
+    if (!(end > s.start)) continue;
+    const occurrence = (seen.get(s.label) ?? 0) + 1;
+    seen.set(s.label, occurrence);
+    if (!colours.has(s.label)) colours.set(s.label, colours.size);
+    const repeats = sections.filter((other) => other.label === s.label).length > 1;
+    bands.push({
+      start: s.start,
+      end,
+      left: s.start / length,
+      width: (end - s.start) / length,
+      label: s.label,
+      occurrence,
+      colour: colours.get(s.label) ?? 0,
+      description: `Section ${s.label}${repeats ? `, ${ordinal(occurrence)} time` : ''}, ${formatClock(s.start)} to ${formatClock(end)}`,
+    });
+  }
+  return bands;
 }
 
 /** A playback time as "m:ss", e.g. "1:05"; negative or unknown times read "0:00". */

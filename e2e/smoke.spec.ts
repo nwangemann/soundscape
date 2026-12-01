@@ -32,6 +32,16 @@ test('the bundled sample is analysed from the app itself', async ({ page, contex
   await expect(page.locator('.chord .chord-numeral').first()).toHaveText('I');
   expect(await chords.count()).toBeGreaterThanOrEqual(12);
 
+  // The form: the progression is played twice, so two A sections; clicking the second seeks to it.
+  const sections = page.getByRole('list', { name: 'Sections' }).getByRole('button');
+  await expect(sections).toHaveCount(2);
+  await expect(sections.first()).toHaveAccessibleName(/^Section A, first time, 0:00 to /);
+  const repeat = sections.nth(1);
+  await expect(repeat).toHaveAccessibleName(/^Section A, second time, /);
+  await repeat.click();
+  await expect(repeat).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByText(/^0:1[5-7] \/ 0:3\d/)).toBeVisible();
+
   // An explanation of a cadence that seeks the timeline when shown.
   const cadence = page.locator('button.explanation-title', { hasText: /cadence/i }).first();
   await expect(cadence).toBeVisible();

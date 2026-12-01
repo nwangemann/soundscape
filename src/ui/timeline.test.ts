@@ -10,6 +10,7 @@ import {
   focusMove,
   formatClock,
   layoutBlocks,
+  sectionBands,
   timelineLength,
   usesFlats,
 } from './timeline.ts';
@@ -236,5 +237,40 @@ describe('formatClock', () => {
     expect(formatClock(65)).toBe('1:05');
     expect(formatClock(Number.NaN)).toBe('0:00');
     expect(formatClock(-3)).toBe('0:00');
+  });
+});
+
+describe('sectionBands', () => {
+  it('places sections, counts repeats and colours each label', () => {
+    const bands = sectionBands(
+      [
+        { start: 0, end: 16, label: 'A' },
+        { start: 16, end: 32, label: 'B' },
+        { start: 32, end: 48, label: 'A' },
+        { start: 48, end: 64, label: 'C' },
+      ],
+      64,
+    );
+    expect(bands.map((b) => [b.left, b.width, b.label, b.occurrence, b.colour])).toEqual([
+      [0, 0.25, 'A', 1, 0],
+      [0.25, 0.25, 'B', 1, 1],
+      [0.5, 0.25, 'A', 2, 0],
+      [0.75, 0.25, 'C', 1, 2],
+    ]);
+    expect(bands[2]?.description).toBe('Section A, second time, 0:32 to 0:48');
+    expect(bands[1]?.description).toBe('Section B, 0:16 to 0:32');
+  });
+
+  it('clips to the timeline and drops what lies past it', () => {
+    const bands = sectionBands(
+      [
+        { start: 0, end: 10, label: 'A' },
+        { start: 10, end: 20, label: 'B' },
+      ],
+      8,
+    );
+    expect(bands).toHaveLength(1);
+    expect(bands[0]?.width).toBe(1);
+    expect(sectionBands([{ start: 0, end: 1, label: 'A' }], 0)).toEqual([]);
   });
 });
