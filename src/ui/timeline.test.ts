@@ -6,6 +6,8 @@ import {
   blockIndexAt,
   cadenceMarks,
   chordName,
+  flatsAt,
+  focusMove,
   formatClock,
   layoutBlocks,
   timelineLength,
@@ -62,6 +64,19 @@ describe('usesFlats', () => {
     expect(usesFlats({ tonic: 7, tonality: 'major' })).toBe(false);
     expect(usesFlats({ tonic: 4, tonality: 'minor' })).toBe(false); // E minor, one sharp
     expect(usesFlats(undefined)).toBe(false);
+  });
+});
+
+describe('flatsAt', () => {
+  it('follows the key segment at the time, falling back to the last one', () => {
+    const keys = [
+      { start: 0, end: 10, tonic: 7, mode: 'major' as const },
+      { start: 10, end: 20, tonic: 2, mode: 'dorian' as const },
+    ];
+    expect(flatsAt(keys, 5)).toBe(false);
+    expect(flatsAt(keys, 15)).toBe(true);
+    expect(flatsAt(keys, 25)).toBe(true);
+    expect(flatsAt(undefined, 0)).toBe(false);
   });
 });
 
@@ -126,6 +141,34 @@ describe('layoutBlocks', () => {
 
   it('lays out nothing on an empty timeline', () => {
     expect(layoutBlocks([chord(0, 0, 0, 'maj')], [], 0)).toEqual([]);
+  });
+});
+
+describe('layoutBlocks and user-set chords', () => {
+  it('flags a chord the listener set, and only that one', () => {
+    const chords = [
+      chord(0, 2, 0, 'maj'),
+      { ...chord(2, 4, 7, 'maj'), confidence: 1, userSet: true },
+    ];
+    const blocks = layoutBlocks(chords, [], 4);
+    expect(blocks[0]?.userSet).toBeUndefined();
+    expect(blocks[1]).toMatchObject({ userSet: true, level: 'high' });
+  });
+});
+
+describe('focusMove', () => {
+  it('steps with the arrows and stops at the ends', () => {
+    expect(focusMove('ArrowRight', 0, 3)).toBe(1);
+    expect(focusMove('ArrowRight', 2, 3)).toBe(2);
+    expect(focusMove('ArrowLeft', 0, 3)).toBe(0);
+    expect(focusMove('ArrowLeft', 2, 3)).toBe(1);
+  });
+
+  it('jumps to the ends with Home and End, and ignores other keys', () => {
+    expect(focusMove('Home', 2, 3)).toBe(0);
+    expect(focusMove('End', 0, 3)).toBe(2);
+    expect(focusMove('Enter', 1, 3)).toBeUndefined();
+    expect(focusMove('ArrowRight', 0, 0)).toBeUndefined();
   });
 });
 

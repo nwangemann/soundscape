@@ -201,3 +201,89 @@ test('chords and the key are shaded by confidence, with a plain hint when unsure
     timeline.getByText(/another chord fits almost as well, so check them by ear/),
   ).toHaveCount(unsure > 0 ? 1 : 0);
 });
+
+test('a chord can be corrected from the keyboard, and numerals and cadences follow', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Audio file').setInputFiles({
+    name: `${clip.piece.id}.wav`,
+    mimeType: 'audio/wav',
+    buffer: clip.wav,
+  });
+
+  const timeline = page.getByRole('region', { name: 'Chord timeline' });
+  const blocks = timeline.getByRole('list', { name: 'Chords' }).getByRole('button');
+  await expect(blocks.first()).toBeVisible({ timeout: 30_000 });
+  const authentic = timeline
+    .getByRole('list', { name: 'Cadences' })
+    .getByRole('listitem')
+    .filter({ hasText: 'authentic' });
+  // The I–V–vi–IV loop has no V → I.
+  await expect(authentic).toHaveCount(0);
+
+  // An Em (vi) right after a D (V): making it G turns the deceptive V–vi into an authentic V–I.
+  const names = await blocks.locator('.chord-name').allTextContents();
+  const index = names.findIndex((name, i) => name === 'Em' && names[i - 1] === 'D');
+  expect(index).toBeGreaterThan(0);
+  const target = blocks.nth(index);
+  await expect(target.locator('.chord-numeral')).toHaveText('vi');
+
+  // The chord list is one tab stop; arrows move along it, Enter seeks and selects.
+  await blocks.first().focus();
+  await expect(blocks.and(page.locator('[tabindex="0"]'))).toHaveCount(1);
+  for (let i = 0; i < index; i++) await page.keyboard.press('ArrowRight');
+  await expect(target).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(target).toHaveAttribute('aria-pressed', 'true');
+  await expect(target).toHaveAttribute('aria-current', 'true');
+
+  const editor = timeline.getByRole('form', { name: /^Edit chord at / });
+  await expect(editor).toBeVisible();
+  await expect(timeline.locator('.chord-editor-summary')).toHaveText(/: Em \(vi\) · as detected$/);
+  await editor.getByLabel('Root').selectOption({ label: 'G' });
+  await editor.getByLabel('Quality').selectOption({ label: 'Major' });
+  await editor.getByLabel('Root').focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(editor.getByRole('button', { name: 'Apply' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(target.locator('.chord-name')).toHaveText('G');
+  await expect(target.locator('.chord-numeral')).toHaveText('I');
+  await expect(editor.getByRole('button', { name: 'Apply' })).toBeFocused();
+  await expect(target).toHaveAttribute('data-source', 'user');
+  await expect(target).toHaveAttribute('data-confidence', 'high');
+  await expect(target).toContainText('(set by you)');
+  await expect(authentic).toHaveCount(1);
+  await expect(timeline.locator('.chord-editor-summary')).toHaveText(
+    /: G \(I\) · set by you, detected Em$/,
+  );
+  await expect(blocks.and(page.locator('[data-source="user"]'))).toHaveCount(1);
+
+  // Undo puts the detected chord back.
+  await timeline.getByRole('button', { name: 'Undo last change' }).click();
+  await expect(target.locator('.chord-numeral')).toHaveText('vi');
+  await expect(target).toHaveAttribute('data-source', 'detected');
+  await expect(authentic).toHaveCount(0);
+  await expect(timeline.getByRole('button', { name: 'Undo last change' })).toHaveCount(0);
+
+  // So does "Reset to detected"; "No chord" drops the numeral.
+  await editor.getByLabel('Quality').selectOption({ label: 'No chord' });
+  await expect(editor.getByLabel('Root')).toBeDisabled();
+  await editor.getByRole('button', { name: 'Apply' }).click();
+  await expect(target.locator('.chord-name')).toHaveText('N.C.');
+  await expect(target.locator('.chord-numeral')).toHaveText(/^\s*$/);
+  await editor.getByRole('button', { name: 'Reset to detected' }).click();
+  await expect(target.locator('.chord-name')).toHaveText('Em');
+  await expect(target.locator('.chord-numeral')).toHaveText('vi');
+  await expect(editor.getByLabel('Quality')).toBeFocused();
+  await expect(editor.getByLabel('Quality')).toHaveValue('min');
+
+  // Escape closes the editor and gives focus back to the chord.
+  await editor.getByLabel('Quality').focus();
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await expect(target).toBeFocused();
+  await expect(target).toHaveAttribute('aria-pressed', 'false');
+});

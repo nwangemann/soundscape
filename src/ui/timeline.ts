@@ -1,12 +1,13 @@
 // Layout and lookup for the chord timeline. No React and no DOM types, so it is unit-tested in Node.
-import type { ChordEstimate } from '@/core/analysis.ts';
+import type { ChordEstimate, KeyEstimate } from '@/core/analysis.ts';
 import type { Chord, ChordQuality } from '@/core/chord.ts';
-import type {
-  CadenceEstimate,
-  CadenceType,
-  HarmonicFunction,
-  KeyOf,
-  NumeralEstimate,
+import {
+  tonalityOf,
+  type CadenceEstimate,
+  type CadenceType,
+  type HarmonicFunction,
+  type KeyOf,
+  type NumeralEstimate,
 } from '@/core/harmony.ts';
 import { confidenceLevel, type ConfidenceLevel } from './confidence.ts';
 
@@ -38,11 +39,22 @@ export function usesFlats(key: KeyOf | undefined): boolean {
   return FLAT_MAJOR_TONICS.has(relativeMajor);
 }
 
+/** Whether chords at `time` are spelled with flats, from the key segment that holds it. */
+export function flatsAt(keys: readonly KeyEstimate[] | undefined, time: number): boolean {
+  const key = keys?.find((k) => k.start <= time && time < k.end) ?? keys?.at(-1);
+  return usesFlats(key && { tonic: key.tonic, tonality: tonalityOf(key.mode) });
+}
+
 /** A chord as a lead sheet writes it, e.g. "Am", "D7", "Bbmaj7"; "N.C." for no chord. */
 export function chordName(chord: Chord | null, flats = false): string {
   if (!chord) return 'N.C.';
   const names = flats ? FLATS : SHARPS;
   return `${names[((chord.root % 12) + 12) % 12]}${SUFFIX[chord.quality]}`;
+}
+
+/** A stable string for a chord, for React keys: "7:maj", or "N" for no chord. */
+export function chordLabelKey(chord: Chord | null): string {
+  return chord ? `${chord.root}:${chord.quality}` : 'N';
 }
 
 /** One chord on the timeline. `left` and `width` are shares of the whole timeline, 0–1. */
@@ -58,6 +70,8 @@ export interface ChordBlock {
   /** The chord's confidence, 0–1, and its level; absent when the analysis gave none. */
   readonly confidence?: number;
   readonly level?: ConfidenceLevel;
+  /** True when the listener set this chord by hand. */
+  readonly userSet?: true;
 }
 
 /** The timeline's length: the audio's duration, or the last chord's end when that is later or the duration is unknown. */
@@ -92,6 +106,7 @@ export function layoutBlocks(
       name: chordName(c.chord, usesFlats(numeral?.key)),
       ...(numeral && { numeral: numeral.numeral, function: numeral.function }),
       ...withLevel(c.confidence),
+      ...(c.userSet && { userSet: true as const }),
     };
   });
 }
@@ -118,6 +133,26 @@ export function blockIndexAt(blocks: readonly { start: number; end: number }[], 
     else return mid;
   }
   return -1;
+}
+
+/**
+ * Where focus goes in the chord list on a key press, for one tab stop with arrow keys:
+ * Left/Right step, Home/End jump to the ends. Undefined for other keys.
+ */
+export function focusMove(key: string, index: number, count: number): number | undefined {
+  if (count === 0) return undefined;
+  switch (key) {
+    case 'ArrowLeft':
+      return Math.max(index - 1, 0);
+    case 'ArrowRight':
+      return Math.min(index + 1, count - 1);
+    case 'Home':
+      return 0;
+    case 'End':
+      return count - 1;
+    default:
+      return undefined;
+  }
 }
 
 /** A cadence at the start of its arrival chord. */

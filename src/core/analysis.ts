@@ -35,6 +35,8 @@ export interface ChordEstimate {
    * when the detector does not measure it.
    */
   readonly confidence?: number;
+  /** True when the listener set this chord by hand (see `correctChord`); its confidence is then 1. */
+  readonly userSet?: boolean;
 }
 
 /**

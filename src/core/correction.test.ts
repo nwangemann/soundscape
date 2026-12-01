@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import type { Analysis, ChordEstimate } from './analysis';
+import type { Chord } from './chord';
+import { correctChord, reharmonize } from './correction';
+
+const maj = (root: number): Chord => ({ root, quality: 'maj' });
+const min = (root: number): Chord => ({ root, quality: 'min' });
+const at = (i: number, chord: Chord | null, confidence = 0.1): ChordEstimate => ({
+  start: i,
+  end: i + 1,
+  chord,
+  confidence,
+});
+
+// G major, I–V–vi–IV: G, D, Em, C.
+const LOOP: ChordEstimate[] = [at(0, maj(7)), at(1, maj(2)), at(2, min(4)), at(3, maj(0))];
+const DETECTED: Analysis = {
+  keys: [{ start: 0, end: 4, tonic: 7, mode: 'major', confidence: 0.2 }],
+  chords: LOOP,
+  tempo: 120,
+  beats: [0, 0.5, 1],
+};
+
+describe('correctChord', () => {
+  it('replaces one chord, keeps its span, and marks it user-set with full confidence', () => {
+    const out = correctChord(LOOP, 2, maj(7));
+    expect(out[2]).toEqual({ start: 2, end: 3, chord: maj(7), confidence: 1, userSet: true });
+    expect(out.filter((_, i) => i !== 2)).toEqual(LOOP.filter((_, i) => i !== 2));
+    expect(LOOP[2]?.chord).toEqual(min(4));
+  });
+
+  it('can set no chord', () => {
+    expect(correctChord(LOOP, 0, null)[0]).toMatchObject({ chord: null, userSet: true });
+  });
+
+  it('ignores an index outside the list', () => {
+    expect(correctChord(LOOP, 9, maj(0))).toEqual(LOOP);
+  });
+});
+
+describe('reharmonize', () => {
+  it('names the detected chords as the analysis would', () => {
+    const out = reharmonize(DETECTED, LOOP);
+    expect(out.numerals?.map((n) => n.numeral)).toEqual(['I', 'V', 'vi', 'IV']);
+    expect(out.cadences?.map((c) => c.type)).toEqual(['deceptive']);
+  });
+
+  it('recomputes numerals and cadences from a corrected chord', () => {
+    // vi → I turns V–vi (deceptive) into V–I (authentic).
+    const out = reharmonize(DETECTED, correctChord(LOOP, 2, maj(7)));
+    expect(out.numerals?.map((n) => n.numeral)).toEqual(['I', 'V', 'I', 'IV']);
+    expect(out.cadences).toEqual([{ time: 2, type: 'authentic', from: 'V', to: 'I' }]);
+  });
+
+  it('drops the numeral of a chord set to no chord and breaks the cadence across it', () => {
+    const out = reharmonize(DETECTED, correctChord(LOOP, 1, null));
+    expect(out.numerals?.map((n) => n.numeral)).toEqual(['I', 'vi', 'IV']);
+    expect(out.cadences).toEqual([]);
+  });
+
+  it('keeps the keys, tempo and beats', () => {
+    const out = reharmonize(DETECTED, correctChord(LOOP, 0, min(9)));
+    expect(out.keys).toBe(DETECTED.keys);
+    expect(out.tempo).toBe(120);
+    expect(out.beats).toBe(DETECTED.beats);
+  });
+});

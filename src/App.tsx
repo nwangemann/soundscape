@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useMemo, useReducer, useRef, useState } from 'react';
 import type { Analysis } from '@/core/analysis.ts';
+import { correctedAnalysis, correctionsReducer } from '@/ui/corrections.ts';
 import { describeError, rejectFile, stageLabel } from '@/ui/files.ts';
 import { ChordTimeline } from '@/ui/ChordTimeline.tsx';
 import { ResultsHeader } from '@/ui/ResultsHeader.tsx';
@@ -67,12 +68,44 @@ export function App() {
         </div>
       )}
       {state.kind === 'done' && (
-        <>
-          <ResultsHeader fileName={state.name} analysis={state.analysis} seconds={state.seconds} />
-          <ChordTimeline audioUrl={state.audioUrl} analysis={state.analysis} />
-        </>
+        <Results
+          key={state.audioUrl}
+          name={state.name}
+          audioUrl={state.audioUrl}
+          analysis={state.analysis}
+          seconds={state.seconds}
+        />
       )}
       {state.kind === 'error' && <p role="alert">{state.message}</p>}
     </Upload>
+  );
+}
+
+interface ResultsProps {
+  readonly name: string;
+  readonly audioUrl: string;
+  readonly analysis: Analysis;
+  readonly seconds: number;
+}
+
+/**
+ * One file's results. It holds the listener's chord corrections, so a new file (a new `key`)
+ * starts with none; numerals and cadences are recomputed from the corrected chords here, on the
+ * main thread, without analysing the audio again.
+ */
+function Results({ name, audioUrl, analysis, seconds }: ResultsProps) {
+  const [edits, correct] = useReducer(correctionsReducer, []);
+  const corrected = useMemo(() => correctedAnalysis(analysis, edits), [analysis, edits]);
+  return (
+    <>
+      <ResultsHeader fileName={name} analysis={corrected} seconds={seconds} />
+      <ChordTimeline
+        audioUrl={audioUrl}
+        analysis={corrected}
+        detected={analysis.chords ?? []}
+        edits={edits.length}
+        onCorrect={correct}
+      />
+    </>
   );
 }

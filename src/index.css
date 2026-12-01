@@ -303,3 +303,82 @@ body {
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* A chord the listener set: solid, with a green outline and a corner marker. */
+.chord[data-source='user'] {
+  position: relative;
+  border-style: solid;
+  border-color: #3fb950;
+  background: #1a2e22;
+  color: inherit;
+}
+
+.chord[data-source='user']::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3fb950;
+}
+
+.chord[aria-pressed='true'] {
+  outline: 2px solid #f0f6fc;
+  outline-offset: -2px;
+}
+
+.chord-editor-summary {
+  margin: 0;
+  min-height: 1.2em;
+}
+
+.chord-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.chord-editor label {
+  display: grid;
+  gap: 0.2rem;
+  color: #8b949e;
+  font-size: 0.8rem;
+  text-align: left;
+}
+
+.chord-editor select,
+.chord-editor button,
+.timeline-hint button {
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  background: #21262d;
+  color: #e6edf3;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.chord-editor button:disabled {
+  color: #6e7681;
+}
+
+.chord-editor button[type='submit'] {
+  border-color: #238636;
+  background: #238636;
+}
+
+.timeline-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+}
+
+.timeline-hint p {
+  margin: 0;
+}
