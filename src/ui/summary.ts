@@ -27,6 +27,8 @@ export interface KeySummary {
   readonly confidence?: ConfidenceLevel;
   /** A plain-language warning when the main key is uncertain. */
   readonly hint?: string;
+  /** True when the listener set the main key. */
+  readonly userSet?: true;
 }
 
 export function summarizeKeys(keys: readonly KeyEstimate[] | undefined): KeySummary {
@@ -42,7 +44,16 @@ export function summarizeKeys(keys: readonly KeyEstimate[] | undefined): KeySumm
     ...(others.length > 0 && { note: `modulates to ${list(others)}` }),
     ...(confidence && { confidence }),
     ...(confidence === 'low' && { hint: unsureKeyHint(rivalKeyNote(main)) }),
+    ...(main.userSet && { userSet: true as const }),
   };
+}
+
+/**
+ * The line that offers a key the listener's corrections point to: "Your corrected chords fit
+ * E minor better than G major."
+ */
+export function keySuggestionText(suggested: string, current: string): string {
+  return `Your corrected chords fit ${suggested} better than ${current}.`;
 }
 
 /** Tempo rounded to whole beats per minute, e.g. "112 BPM". */

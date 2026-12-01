@@ -129,7 +129,7 @@ function Results({ name, audioUrl, analysis, seconds }: ResultsProps) {
   }
   return (
     <>
-      <ResultsHeader fileName={name} analysis={corrected} seconds={seconds} />
+      <ResultsHeader fileName={name} analysis={corrected} seconds={seconds} onCorrect={correct} />
       <ChordTimeline
         audioUrl={audioUrl}
         analysis={corrected}

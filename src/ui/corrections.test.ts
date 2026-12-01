@@ -103,3 +103,26 @@ describe('editSummary', () => {
     );
   });
 });
+
+describe('key edits', () => {
+  it('set a key, recount the numerals, and undo like chord edits', () => {
+    const toMinor: ChordEdit = { kind: 'setKey', index: 0, key: { tonic: 4, mode: 'minor' } };
+    const edits = correctionsReducer([], toMinor);
+    const out = correctedAnalysis(DETECTED, edits);
+    expect(out.keys?.[0]).toMatchObject({ tonic: 4, mode: 'minor', userSet: true });
+    expect(out.numerals?.map((n) => n.numeral)).toEqual(['III', 'VII', 'i', 'VI']);
+    expect(out.chords).toEqual(LOOP);
+    expect(correctedAnalysis(DETECTED, correctionsReducer(edits, { kind: 'undo' }))).toBe(DETECTED);
+  });
+
+  it('put the detected key back on reset, keeping chord edits', () => {
+    const edits: ChordEdit[] = [
+      { kind: 'setKey', index: 0, key: { tonic: 4, mode: 'minor' } },
+      { kind: 'set', index: 2, chord: maj(7) },
+      { kind: 'resetKey', index: 0 },
+    ];
+    const out = correctedAnalysis(DETECTED, edits);
+    expect(out.keys).toEqual(DETECTED.keys);
+    expect(out.chords?.[2]).toMatchObject({ chord: maj(7), userSet: true });
+  });
+});

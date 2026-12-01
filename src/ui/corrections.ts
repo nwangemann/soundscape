@@ -1,13 +1,18 @@
 // The listener's chord corrections as an undoable list of edits. No React and no DOM types, so it
 // is unit-tested in Node; the theory (numerals, cadences) is recomputed by `src/core/correction`.
-import type { Analysis, ChordEstimate } from '@/core/analysis.ts';
+import type { Analysis, ChordEstimate, KeyEstimate } from '@/core/analysis.ts';
 import type { Chord, ChordQuality } from '@/core/chord.ts';
-import { correctChord, reharmonize } from '@/core/correction.ts';
+import { correctChord, correctKey, reharmonize, type KeyChoice } from '@/core/correction.ts';
 
-/** One correction: set the chord at `index` (null for no chord), or put the detected one back. */
+/**
+ * One correction: set the chord at `index` (null for no chord), or put the detected one back;
+ * or the same for the key segment at `index`.
+ */
 export type ChordEdit =
   | { readonly kind: 'set'; readonly index: number; readonly chord: Chord | null }
-  | { readonly kind: 'reset'; readonly index: number };
+  | { readonly kind: 'reset'; readonly index: number }
+  | { readonly kind: 'setKey'; readonly index: number; readonly key: KeyChoice }
+  | { readonly kind: 'resetKey'; readonly index: number };
 
 export type CorrectionAction = ChordEdit | { readonly kind: 'undo' };
 
@@ -26,18 +31,36 @@ export function applyEdits(
 ): readonly ChordEstimate[] {
   return edits.reduce<readonly ChordEstimate[]>((chords, edit) => {
     if (edit.kind === 'set') return correctChord(chords, edit.index, edit.chord);
+    if (edit.kind !== 'reset') return chords;
     const original = detected[edit.index];
     return original ? chords.map((c, i) => (i === edit.index ? original : c)) : chords;
   }, detected);
 }
 
+/** The detected key segments with the key edits applied in order. */
+export function applyKeyEdits(
+  detected: readonly KeyEstimate[],
+  edits: readonly ChordEdit[],
+): readonly KeyEstimate[] {
+  return edits.reduce<readonly KeyEstimate[]>((keys, edit) => {
+    if (edit.kind === 'setKey') return correctKey(keys, edit.index, edit.key);
+    if (edit.kind !== 'resetKey') return keys;
+    const original = detected[edit.index];
+    return original ? keys.map((k, i) => (i === edit.index ? original : k)) : keys;
+  }, detected);
+}
+
 /**
- * The analysis as the listener corrected it: chords edited, numerals and cadences recomputed,
- * keys, tempo and beats as detected. With no edits it is the detected analysis itself.
+ * The analysis as the listener corrected it: chords and keys edited, numerals and cadences
+ * recomputed, tempo and beats as detected. With no edits it is the detected analysis itself.
  */
 export function correctedAnalysis(detected: Analysis, edits: readonly ChordEdit[]): Analysis {
   if (edits.length === 0) return detected;
-  return reharmonize(detected, applyEdits(detected.chords ?? [], edits));
+  const keys = detected.keys && applyKeyEdits(detected.keys, edits);
+  return reharmonize(
+    { ...detected, ...(keys && { keys }) },
+    applyEdits(detected.chords ?? [], edits),
+  );
 }
 
 /** The qualities the chord editor offers, in its order, with "none" for no chord. */

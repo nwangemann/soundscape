@@ -416,6 +416,9 @@ export function explain(analysis: Analysis): Explanation[] {
   };
 
   keys.forEach((segment, i) => {
+    // A corrected key can equal the one before it; that is no change of key.
+    const before = keys[i - 1];
+    if (before && before.tonic === segment.tonic && before.mode === segment.mode) return;
     const first = chords.findIndex(
       (c) => c.chord !== null && c.start >= segment.start - SAME_TIME && c.start < segment.end,
     );

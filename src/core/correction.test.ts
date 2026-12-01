@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Analysis, ChordEstimate } from './analysis';
 import type { Chord } from './chord';
-import { correctChord, mergeRepeats, reharmonize } from './correction';
+import { correctChord, correctKey, mergeRepeats, reharmonize, suggestKey } from './correction';
 
 const maj = (root: number): Chord => ({ root, quality: 'maj' });
 const min = (root: number): Chord => ({ root, quality: 'min' });
@@ -99,5 +99,68 @@ describe('reharmonize after a correction leaves equal neighbours', () => {
       ['V', 1, 3],
       ['IV', 3, 4],
     ]);
+  });
+});
+
+describe('correctKey', () => {
+  it('sets one segment, keeps its span, marks it user-set and drops its rival', () => {
+    const keys = [
+      {
+        start: 0,
+        end: 4,
+        tonic: 7,
+        mode: 'major' as const,
+        confidence: 0.1,
+        rival: { tonic: 4, mode: 'minor' as const },
+      },
+      { start: 4, end: 8, tonic: 2, mode: 'major' as const },
+    ];
+    const out = correctKey(keys, 0, { tonic: 4, mode: 'minor' });
+    expect(out[0]).toEqual({
+      start: 0,
+      end: 4,
+      tonic: 4,
+      mode: 'minor',
+      confidence: 1,
+      userSet: true,
+    });
+    expect(out[1]).toBe(keys[1]);
+    expect(correctKey(keys, 5, { tonic: 0, mode: 'major' })).toEqual(keys);
+  });
+
+  it('recounts numerals from the corrected key', () => {
+    const keys = correctKey(DETECTED.keys ?? [], 0, { tonic: 4, mode: 'minor' });
+    const out = reharmonize({ ...DETECTED, keys }, LOOP);
+    expect(out.numerals?.map((n) => n.numeral)).toEqual(['III', 'VII', 'i', 'VI']);
+  });
+});
+
+const corrected = (...edits: [number, Chord][]) => {
+  const chords = edits.reduce<ChordEstimate[]>((all, [i, c]) => correctChord(all, i, c), LOOP);
+  return { ...DETECTED, chords };
+};
+
+describe('suggestKey', () => {
+  it('offers the neighbour key that two corrected chords fit better', () => {
+    const analysis = corrected([1, maj(5)], [2, min(9)]);
+    // G, F, Am, C: F is not diatonic in G major, both are in C major (a fifth below).
+    expect(suggestKey(analysis)).toEqual({
+      index: 0,
+      tonic: 0,
+      mode: 'major',
+      fits: 2,
+      fitsNow: 1,
+    });
+  });
+
+  it('needs two corrected chords, and none when they already fit', () => {
+    expect(suggestKey(corrected([1, maj(5)]))).toBeUndefined();
+    expect(suggestKey(corrected([1, maj(0)], [2, maj(2)]))).toBeUndefined();
+  });
+
+  it('leaves a key the listener set alone', () => {
+    const analysis = corrected([1, maj(5)], [2, min(9)]);
+    const keys = correctKey(analysis.keys ?? [], 0, { tonic: 7, mode: 'major' });
+    expect(suggestKey({ ...analysis, keys })).toBeUndefined();
   });
 });

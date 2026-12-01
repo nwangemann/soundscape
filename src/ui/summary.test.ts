@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { KeyEstimate } from '@/core/analysis.ts';
 import type { Mode } from '@/core/mode.ts';
-import { formatDuration, formatTempo, mainKey, summarizeKeys } from './summary.ts';
+import {
+  formatDuration,
+  formatTempo,
+  keySuggestionText,
+  mainKey,
+  summarizeKeys,
+} from './summary.ts';
 
 const key = (start: number, end: number, tonic: number, mode: Mode): KeyEstimate => ({
   start,
@@ -127,5 +133,18 @@ describe('formatDuration', () => {
     expect(formatDuration(59.6)).toBe('1 min');
     expect(formatDuration(65)).toBe('1 min 5 s');
     expect(formatDuration(125.2)).toBe('2 min 5 s');
+  });
+});
+
+describe('key corrections in the header', () => {
+  it('flags a key the listener set and words the suggestion', () => {
+    expect(summarizeKeys([{ ...key(0, 30, 4, 'minor'), confidence: 1, userSet: true }])).toEqual({
+      name: 'E minor',
+      confidence: 'high',
+      userSet: true,
+    });
+    expect(keySuggestionText('C major', 'G major')).toBe(
+      'Your corrected chords fit C major better than G major.',
+    );
   });
 });

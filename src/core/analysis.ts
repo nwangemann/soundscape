@@ -28,6 +28,8 @@ export interface KeyEstimate {
    * next best. Absent when the detector does not compare keys.
    */
   readonly rival?: { readonly tonic: number; readonly mode: Mode };
+  /** True when the listener set this key by hand (see `correctKey`). */
+  readonly userSet?: true;
 }
 
 /** A stretch of audio holding one chord; `chord: null` means no chord ("N"). */

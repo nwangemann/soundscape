@@ -162,6 +162,75 @@ body {
   font-size: 0.9rem;
 }
 
+.results-key[data-source='user'] .results-key-name {
+  color: #3fb950;
+}
+
+.key-actions {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  margin-top: -0.75rem;
+}
+
+.key-suggestion {
+  margin: 0;
+  color: #d29922;
+  font-size: 0.9rem;
+}
+
+.key-actions button,
+.key-editor select {
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  background: #21262d;
+  color: #e6edf3;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.key-actions button:disabled {
+  color: #6e7681;
+}
+
+.key-actions button[type='submit'] {
+  border-color: #238636;
+  background: #238636;
+}
+
+.key-editor {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+}
+
+.key-editor fieldset {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+}
+
+.key-editor legend {
+  color: #8b949e;
+  font-size: 0.8rem;
+}
+
+.key-editor label {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.key-editor-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
 .timeline {
   display: grid;
   gap: 0.75rem;

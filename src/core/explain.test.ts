@@ -141,6 +141,18 @@ describe('explain: keys', () => {
     expect(withRival(0.9)).not.toContain('fits almost as well');
   });
 
+  it('reads two equal keys side by side (after a key correction) as no change of key', () => {
+    const analysis = analysisOf('C major', 'I IV V I');
+    const [whole] = analysis.keys ?? [];
+    if (!whole) throw new Error('no key');
+    const half = (whole.start + whole.end) / 2;
+    const keys = [
+      { ...whole, end: half },
+      { ...whole, start: half },
+    ];
+    expect(explain({ ...analysis, keys }).filter((e) => e.kind === 'modulation')).toEqual([]);
+  });
+
   it('explains each change of key by how the keys relate', () => {
     const dominant = modulationTo('G major');
     expect(dominant.title).toBe('Key change to G major');

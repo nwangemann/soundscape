@@ -395,3 +395,60 @@ test('a correction that repeats the chord before it reads as one held chord', as
     deceptiveBefore - 1,
   );
 });
+
+test('the key can be corrected, and is offered when corrected chords point elsewhere', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Audio file').setInputFiles({
+    name: `${clip.piece.id}.wav`,
+    mimeType: 'audio/wav',
+    buffer: clip.wav,
+  });
+
+  const header = page.getByRole('status', { name: 'Analysis results' });
+  const key = header.getByRole('definition').first();
+  await expect(key).toHaveText(/^G major/, { timeout: 30_000 });
+  const timeline = page.getByRole('region', { name: 'Chord timeline' });
+  const blocks = timeline.getByRole('list', { name: 'Chords' }).getByRole('button');
+  const names = await blocks.locator('.chord-name').allTextContents();
+  const em = names.findIndex((name, i) => name === 'Em' && names[i - 1] === 'D');
+  expect(em).toBeGreaterThan(0);
+
+  // Set the key to E minor: Em becomes i, and the key reads as set by you, with no warning.
+  await page.getByRole('button', { name: 'Change key' }).click();
+  const editor = page.getByRole('form', { name: 'Edit key' });
+  await editor.getByLabel('Tonic').selectOption({ label: 'E' });
+  await editor.getByLabel('Mode').selectOption('minor');
+  await editor.getByRole('button', { name: 'Apply' }).click();
+  await expect(editor).toBeHidden();
+  await expect(key).toHaveText('E minor set by you');
+  await expect(key).toHaveAttribute('data-source', 'user');
+  await expect(blocks.nth(em).locator('.chord-numeral')).toHaveText('i');
+  await expect(page.locator('.explanation-title').first()).toContainText('Key: E minor');
+
+  // Undo puts the detected key back.
+  await timeline.getByRole('button', { name: 'Undo last change' }).click();
+  await expect(key).toHaveText(/^G major uncertain/);
+  await expect(blocks.nth(em).locator('.chord-numeral')).toHaveText('vi');
+
+  // Correct D to F and Em to Am: F is outside G major, both are in C major, so C is offered.
+  const correct = async (index: number, root: string, quality: string) => {
+    await blocks.nth(index).click();
+    const form = timeline.getByRole('form', { name: /^Edit chord at / });
+    await form.getByLabel('Root').selectOption({ label: root });
+    await form.getByLabel('Quality').selectOption({ label: quality });
+    await form.getByRole('button', { name: 'Apply' }).click();
+  };
+  await correct(em - 1, 'F', 'Major');
+  await expect(page.locator('.key-suggestion')).toHaveCount(0);
+  await correct(em, 'A', 'Minor');
+  await expect(page.locator('.key-suggestion')).toHaveText(
+    'Your corrected chords fit C major better than G major. Use C major',
+  );
+  await page.getByRole('button', { name: 'Use C major' }).click();
+  await expect(key).toHaveText('C major set by you');
+  await expect(page.locator('.key-suggestion')).toHaveCount(0);
+  await expect(blocks.nth(em).locator('.chord-numeral')).toHaveText('vi');
+  await expect(blocks.nth(em - 1).locator('.chord-numeral')).toHaveText('IV');
+});
