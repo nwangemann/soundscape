@@ -28,6 +28,9 @@ export function chordConfidenceText(level: ConfidenceLevel | undefined): string 
 export const UNSURE_CHORDS_HINT =
   'Faded chords with a dashed outline are uncertain: another chord fits almost as well, so check them by ear.';
 
-/** The note under the key when it is uncertain. */
-export const UNSURE_KEY_HINT =
-  'uncertain: a closely related key (relative, a fifth away or parallel) fits almost as well';
+/** The note under the key when it is uncertain, naming the rival key when the analysis gives one. */
+export function unsureKeyHint(rival: string | undefined): string {
+  return rival
+    ? `uncertain: ${rival} fits almost as well`
+    : 'uncertain: a closely related key (relative, a fifth away or parallel) fits almost as well';
+}

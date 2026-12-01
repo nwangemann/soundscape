@@ -203,6 +203,29 @@ function keyText(segment: KeyEstimate): { title: string; text: string } {
   };
 }
 
+/**
+ * The key that fits almost as well, with how it relates: "G minor (the relative minor, with the
+ * same notes)". Undefined when the segment names no rival.
+ */
+export function rivalKeyNote(segment: KeyEstimate): string | undefined {
+  const { rival } = segment;
+  if (!rival) return undefined;
+  const from = keyOf(segment);
+  const to: KeyOf = { tonic: rival.tonic, tonality: tonalityOf(rival.mode) };
+  const step = pitchClass(to.tonic - from.tonic);
+  let how: string | undefined;
+  if (step === 0 && to.tonality !== from.tonality)
+    how = `the parallel ${to.tonality}, on the same home note`;
+  else if (step === 9 && to.tonality === 'minor' && from.tonality === 'major')
+    how = 'the relative minor, with the same notes';
+  else if (step === 3 && to.tonality === 'major' && from.tonality === 'minor')
+    how = 'the relative major, with the same notes';
+  else if (to.tonality === from.tonality && step === 7) how = 'a fifth above';
+  else if (to.tonality === from.tonality && step === 5) how = 'a fifth below';
+  const name = keyLabel(rival.tonic, rival.mode);
+  return how ? `${name} (${how})` : name;
+}
+
 /** How a new key relates to the one before it. */
 function relation(from: KeyOf, to: KeyOf): string {
   const step = pitchClass(to.tonic - from.tonic);
@@ -399,11 +422,13 @@ export function explain(analysis: Analysis): Explanation[] {
     const previous = keys[i - 1];
     const words = previous === undefined ? keyText(segment) : modulationText(previous, segment);
     const tentative = isLowConfidence(segment.confidence) ? ('key' as const) : undefined;
+    const rival = tentative && rivalKeyNote(segment);
+    const text = rival ? `${words.text} ${rival} fits almost as well.` : words.text;
     findings.push({
       id: `${previous === undefined ? 'key' : 'modulation'}:${i}`,
       kind: previous === undefined ? 'key' : 'modulation',
       title: words.title,
-      text: () => words.text,
+      text: () => text,
       span: {
         start: segment.start,
         end: segment.end,

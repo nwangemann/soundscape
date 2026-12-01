@@ -23,6 +23,11 @@ export interface KeyEstimate {
    * detector does not measure it.
    */
   readonly confidence?: number;
+  /**
+   * The closest rival: the neighbour key (relative, a fifth either way, parallel) that scored
+   * next best. Absent when the detector does not compare keys.
+   */
+  readonly rival?: { readonly tonic: number; readonly mode: Mode };
 }
 
 /** A stretch of audio holding one chord; `chord: null` means no chord ("N"). */

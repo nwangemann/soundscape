@@ -41,6 +41,7 @@ On the synthetic set nearly everything is right, so the bins say little. Chords:
 ## Consequences
 
 - The UI marks a clean pop loop's key as uncertain. This is honest about the relative-key ambiguity, but it can look odd on an obvious song. Naming the rival key ("E minor fits almost as well") would make the warning more useful. The detector would then have to report the runner-up.
+  - Amended 2026-12-01: it now does. Each key segment carries `rival`, the neighbour that scored next best (the longer part's rival when segments merge), and the header and the key explanation name it with how it relates ("G minor (the relative minor, with the same notes) fits almost as well"). On GuitarSet, where the detected key is wrong the rival is the true key 45% of the time, and 56% where the key is also marked low. Detection results are unchanged.
 - The margin cannot flag a confident mistake. A diminished triad B–D–F matches the dominant-seventh variant of G clearly (cosine 0.84 against 0.67 for the next label), so it reads as a high-confidence G. This is the known diminished-as-dominant error ([ADR 0010](0010-seventh-chord-templates.md)). Seeing it would need diminished templates or a model of the confusions, not a margin.
 - A chord with no third, such as a power chord, scores confidence 0, because major and minor fit it equally.
 - Click-to-correct (next) can start from the low-confidence chords.

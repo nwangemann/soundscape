@@ -174,12 +174,12 @@ test('chords and the key are shaded by confidence, with a plain hint when unsure
   });
 
   // The clip loops I–V–vi–IV in G: every chord is diatonic in E minor too, so the relative key
-  // fits almost as well and the header says so in words.
+  // fits almost as well and the header names it.
   const header = page.getByRole('status', { name: 'Analysis results' });
   const key = header.getByRole('definition').first();
   await expect(key).toHaveAttribute('data-confidence', 'low', { timeout: 30_000 });
   await expect(key).toHaveText(
-    'G major uncertain: a closely related key (relative, a fifth away or parallel) fits almost as well',
+    'G major uncertain: E minor (the relative minor, with the same notes) fits almost as well',
   );
 
   // Every chord carries a level, and its tooltip says it in words.
@@ -304,6 +304,9 @@ test('explanations describe the harmony, jump to their chords and follow a corre
   // The I–V–vi–IV loop in G: the key, the deceptive V–vi and the plagal IV–I. The key is marked
   // low, so everything counted from it says it is tentative.
   await expect(items.first()).toContainText('Key: G major');
+  await expect(items.first()).toContainText(
+    'E minor (the relative minor, with the same notes) fits almost as well.',
+  );
   await expect(items.first()).toContainText('G major is home.');
   const deceptive = items.filter({ hasText: 'Deceptive cadence: V–vi' });
   await expect(deceptive).toHaveCount(1);

@@ -165,6 +165,20 @@ describe('refineKeysWithChords', () => {
     expect(clear).toBeGreaterThan(unsure ?? 1);
   });
 
+  it('names the runner-up neighbour as the rival', () => {
+    const G = { root: 7, quality: 'maj' } as const;
+    const [loop] = refineKeysWithChords(
+      [segment(0, 'major')],
+      flat,
+      timeline([C, G, C, G, C, G, C, G]),
+    );
+    // Ending on G tips the loop to G major; C major, a fifth below, is the rival.
+    expect(loop).toMatchObject({ tonic: 7, mode: 'major', rival: { tonic: 0, mode: 'major' } });
+    const [cadence] = refineKeysWithChords([segment(0, 'major')], flat, timeline([Dm, G7, C, C]));
+    expect(cadence?.rival).toBeDefined();
+    expect(cadence?.rival).not.toEqual({ tonic: 0, mode: 'major' });
+  });
+
   it('has no confidence in a segment without chords whose profile fits every key alike', () => {
     expect(confidence([{ start: 0, end: 16, chord: null }])).toEqual([0]);
   });

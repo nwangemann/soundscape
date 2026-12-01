@@ -271,15 +271,22 @@ export function refineKeysWithChords(
     if (inside.length > 0) for (const s of scored) if (s.score > best.score) best = s;
     // Confidence: the winner's lead over the best other neighbour, scaled so `confidenceMargin`
     // reads as 1. These neighbours are the keys a key finder most often confuses.
-    const rival = Math.max(...scored.filter((s) => s !== best).map((s) => s.score));
-    const lead = (best.score - rival) / confidenceMargin;
+    const runnerUp = scored
+      .filter((s) => s !== best)
+      .reduce<(typeof scored)[number] | undefined>(
+        (a, s) => (!a || s.score > a.score ? s : a),
+        undefined,
+      );
+    const lead = runnerUp ? (best.score - runnerUp.score) / confidenceMargin : Number.NaN;
     const confidence = Number.isFinite(lead) ? Math.min(1, Math.max(0, lead)) : 0;
-    if (inside.length === 0) return { ...segment, confidence };
+    const rival = runnerUp && { tonic: runnerUp.key.tonic, mode: runnerUp.key.tonality };
+    if (inside.length === 0) return { ...segment, confidence, ...(rival && { rival }) };
     return {
       ...segment,
       tonic: best.key.tonic,
       mode: best.key.tonality,
       confidence,
+      ...(rival && { rival }),
     };
   });
   // Neighbours that now share a key become one segment, with confidence averaged by length.
@@ -291,7 +298,14 @@ export function refineKeysWithChords(
       const after = segment.end - segment.start;
       const confidence =
         ((last.confidence ?? 0) * before + (segment.confidence ?? 0) * after) / (before + after);
-      merged[merged.length - 1] = { ...last, end: segment.end, confidence };
+      // The rival of the longer part stands for the whole.
+      const rival = after > before ? segment.rival : last.rival;
+      merged[merged.length - 1] = {
+        ...last,
+        end: segment.end,
+        confidence,
+        ...(rival && { rival }),
+      };
     } else merged.push(segment);
   }
   return merged;

@@ -77,6 +77,15 @@ const fromTruth = (id: string) => {
   );
 };
 
+const withRival = (confidence: number) => {
+  const analysis = analysisOf('C major', 'I V vi IV I', { keyConfidence: confidence });
+  const keys = (analysis.keys ?? []).map((k) => ({
+    ...k,
+    rival: { tonic: 9, mode: 'minor' as const },
+  }));
+  return only(explain({ ...analysis, keys }), 'key').text;
+};
+
 describe('explain: keys', () => {
   it('says what home is in a major key', () => {
     const key = only(explain(analysisOf('C major', 'I IV V I')), 'key');
@@ -123,6 +132,13 @@ describe('explain: keys', () => {
     expect(explain(analysisOf('C major', 'I iv I', { keyConfidence: 0.3 }))[0]?.tentative).toBe(
       undefined,
     );
+  });
+
+  it('names the rival of a low-confidence key, and only then', () => {
+    expect(withRival(0.1)).toContain(
+      'A minor (the relative minor, with the same notes) fits almost as well. Tentative:',
+    );
+    expect(withRival(0.9)).not.toContain('fits almost as well');
   });
 
   it('explains each change of key by how the keys relate', () => {

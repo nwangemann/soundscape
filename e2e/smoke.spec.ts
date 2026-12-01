@@ -21,7 +21,7 @@ test('the bundled sample is analysed from the app itself', async ({ page, contex
   await expect(header).toBeVisible({ timeout: 30_000 });
   await expect(header.getByRole('heading')).toHaveText(/GuitarSet rock comping/);
   await expect(header.getByRole('definition')).toHaveText([
-    /^Bb major/,
+    'Bb major uncertain: G minor (the relative minor, with the same notes) fits almost as well',
     /^11[67] BPM$/,
     /^\d+(?:\.\d)? s$/,
   ]);

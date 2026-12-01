@@ -24,6 +24,9 @@ describe('mainKey', () => {
   });
 });
 
+const hint = (tonic: number, mode: 'major' | 'minor') =>
+  summarizeKeys([{ ...key(0, 30, 10, 'major'), confidence: 0.1, rival: { tonic, mode } }]).hint;
+
 describe('summarizeKeys', () => {
   it('rates the main key and warns in plain words when it is uncertain', () => {
     const sure = { ...key(0, 30, 7, 'major'), confidence: 0.8 };
@@ -34,6 +37,17 @@ describe('summarizeKeys', () => {
       confidence: 'low',
       hint: 'uncertain: a closely related key (relative, a fifth away or parallel) fits almost as well',
     });
+  });
+
+  it('names the rival key and how it relates when the analysis gives one', () => {
+    expect(hint(7, 'minor')).toBe(
+      'uncertain: G minor (the relative minor, with the same notes) fits almost as well',
+    );
+    expect(hint(5, 'major')).toBe('uncertain: F major (a fifth above) fits almost as well');
+    expect(hint(3, 'major')).toBe('uncertain: Eb major (a fifth below) fits almost as well');
+    expect(hint(10, 'minor')).toBe(
+      'uncertain: Bb minor (the parallel minor, on the same home note) fits almost as well',
+    );
   });
 
   it('names a single key with its mode', () => {

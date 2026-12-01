@@ -1,7 +1,7 @@
 // Words for the results header. No React and no DOM types, so the wording is unit-tested in Node.
 import type { KeyEstimate } from '@/core/analysis.ts';
-import { keyLabel } from '@/core/explain.ts';
-import { confidenceLevel, UNSURE_KEY_HINT, type ConfidenceLevel } from './confidence.ts';
+import { keyLabel, rivalKeyNote } from '@/core/explain.ts';
+import { confidenceLevel, unsureKeyHint, type ConfidenceLevel } from './confidence.ts';
 
 /** The key segment that covers the most time; the first one wins a tie. */
 export function mainKey(keys: readonly KeyEstimate[] | undefined): KeyEstimate | undefined {
@@ -41,7 +41,7 @@ export function summarizeKeys(keys: readonly KeyEstimate[] | undefined): KeySumm
     name,
     ...(others.length > 0 && { note: `modulates to ${list(others)}` }),
     ...(confidence && { confidence }),
-    ...(confidence === 'low' && { hint: UNSURE_KEY_HINT }),
+    ...(confidence === 'low' && { hint: unsureKeyHint(rivalKeyNote(main)) }),
   };
 }
 
