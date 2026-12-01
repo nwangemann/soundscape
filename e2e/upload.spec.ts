@@ -287,3 +287,70 @@ test('a chord can be corrected from the keyboard, and numerals and cadences foll
   await expect(target).toBeFocused();
   await expect(target).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('explanations describe the harmony, jump to their chords and follow a correction', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Audio file').setInputFiles({
+    name: `${clip.piece.id}.wav`,
+    mimeType: 'audio/wav',
+    buffer: clip.wav,
+  });
+
+  const panel = page.getByRole('region', { name: 'What the harmony is doing' });
+  await expect(panel).toBeVisible({ timeout: 30_000 });
+  const items = panel.getByRole('listitem');
+  // The I–V–vi–IV loop in G: the key, the deceptive V–vi and the plagal IV–I. The key is marked
+  // low, so everything counted from it says it is tentative.
+  await expect(items.first()).toContainText('Key: G major');
+  await expect(items.first()).toContainText('G major is home.');
+  const deceptive = items.filter({ hasText: 'Deceptive cadence: V–vi' });
+  await expect(deceptive).toHaveCount(1);
+  await expect(deceptive).toContainText(
+    'V to vi (D to Em): V promises the home chord, but the music steps to vi instead.',
+  );
+  await expect(deceptive).toHaveAttribute('data-tentative', 'key');
+  await expect(deceptive).toContainText('Tentative: the key is uncertain');
+  await expect(items.filter({ hasText: 'Plagal cadence: IV–I' })).toHaveCount(1);
+
+  // Its title seeks to the V and highlights both chords of the cadence.
+  const timeline = page.getByRole('region', { name: 'Chord timeline' });
+  const blocks = timeline.getByRole('list', { name: 'Chords' }).getByRole('button');
+  const title = deceptive.locator('button.explanation-title');
+  await expect(title).toHaveText(/^Deceptive cadence: V–vi at \d:\d\d$/);
+  await title.click();
+  await expect(title).toHaveAttribute('aria-pressed', 'true');
+  const current = blocks.and(page.locator('[aria-current]'));
+  await expect(current).toHaveCount(1);
+  await expect(current.locator('.chord-name')).toHaveText('D');
+  const linked = blocks.and(page.locator('[data-linked]'));
+  await expect(linked.locator('.chord-name')).toHaveText(['D', 'Em']);
+  const seconds = await timeline
+    .locator('audio')
+    .evaluate((element: { currentTime: number }) => element.currentTime);
+  expect(seconds).toBeGreaterThan(0);
+
+  // A later place moves the highlight there.
+  const later = deceptive.locator('.explanation-places').getByRole('button').first();
+  await later.click();
+  await expect(later).toHaveAttribute('aria-pressed', 'true');
+  await expect(title).toHaveAttribute('aria-pressed', 'false');
+  await expect(linked.locator('.chord-name')).toHaveText(['D', 'Em']);
+  expect(
+    await timeline
+      .locator('audio')
+      .evaluate((element: { currentTime: number }) => element.currentTime),
+  ).toBeGreaterThan(seconds);
+
+  // Correcting the highlighted Em to G turns that V–vi into an authentic V–I, and the panel follows.
+  await expect(items.filter({ hasText: 'Authentic cadence' })).toHaveCount(0);
+  await linked.last().click();
+  const editor = timeline.getByRole('form', { name: /^Edit chord at / });
+  await editor.getByLabel('Root').selectOption({ label: 'G' });
+  await editor.getByLabel('Quality').selectOption({ label: 'Major' });
+  await editor.getByRole('button', { name: 'Apply' }).click();
+  const authentic = items.filter({ hasText: 'Authentic cadence: V–I' });
+  await expect(authentic).toHaveCount(1);
+  await expect(authentic).toContainText('V to I (D to G): the strongest way to end a phrase.');
+});

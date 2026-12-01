@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import type { Analysis, ChordEstimate } from '@/core/analysis.ts';
 import { ChordEditor } from './ChordEditor.tsx';
 import { chordConfidenceText, UNSURE_CHORDS_HINT } from './confidence.ts';
@@ -30,7 +30,20 @@ interface ChordTimelineProps {
   /** How many corrections can be undone. */
   readonly edits: number;
   readonly onCorrect: (action: CorrectionAction) => void;
+  /** A time range to highlight, such as the chords an explanation is about. */
+  readonly highlight?: { readonly start: number; readonly end: number } | undefined;
+  readonly ref?: Ref<ChordTimelineHandle>;
 }
+
+/** What the rest of the page can ask of the timeline. */
+export interface ChordTimelineHandle {
+  /** Seek to `start` and scroll chord `chordIndex` (when given) into view. */
+  show(start: number, chordIndex?: number): void;
+}
+
+/** Whether a block overlaps a range by more than a rounding error. */
+const overlaps = (block: { start: number; end: number }, range: { start: number; end: number }) =>
+  block.start < range.end - 1e-6 && block.end > range.start + 1e-6;
 
 const percent = (share: number) => `${(share * 100).toFixed(4)}%`;
 
@@ -44,6 +57,9 @@ const percent = (share: number) => `${(share * 100).toFixed(4)}%`;
  * Clicking a chord also selects it and opens a small editor under the timeline to change it;
  * corrected chords are drawn solid with a marker. The chord list is one tab stop: the arrow keys,
  * Home and End move between chords, Enter or Space selects one.
+ *
+ * An explanation can ask it (through `ref`) to seek to a chord, and passes the range it is about
+ * as `highlight`: those chords get an outline until another explanation is shown.
  */
 export function ChordTimeline({
   audioUrl,
@@ -51,6 +67,8 @@ export function ChordTimeline({
   detected,
   edits,
   onCorrect,
+  highlight,
+  ref,
 }: ChordTimelineProps) {
   const audio = useRef<HTMLAudioElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -102,6 +120,15 @@ export function ChordTimeline({
     if (element) element.currentTime = seconds;
     setTime(seconds);
   }
+
+  useImperativeHandle(ref, () => ({
+    show(start, chordIndex) {
+      seek(start);
+      if (chordIndex === undefined) return;
+      setFocused(chordIndex);
+      buttons.current[chordIndex]?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    },
+  }));
 
   function moveFocus(index: number) {
     setFocused(index);
@@ -181,6 +208,7 @@ export function ChordTimeline({
                         data-function={block.function}
                         data-confidence={block.level}
                         data-source={block.userSet ? 'user' : 'detected'}
+                        data-linked={(highlight && overlaps(block, highlight)) || undefined}
                         aria-current={index === current || undefined}
                         aria-pressed={index === selected}
                         tabIndex={index === Math.min(focused, blocks.length - 1) ? 0 : -1}

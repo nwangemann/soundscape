@@ -1,14 +1,10 @@
 // How sure the analysis is, in words. No React and no DOM types, so it is unit-tested in Node.
 
-export type ConfidenceLevel = 'high' | 'medium' | 'low';
+import { HIGH_CONFIDENCE, LOW_CONFIDENCE } from '@/core/confidence.ts';
 
-/**
- * Confidence below this is "low". On GuitarSet such chords are right about half the time (55%)
- * and such keys 60%; see ADR 0013.
- */
-export const LOW_CONFIDENCE = 0.25;
-/** Confidence at or above this is "high": chords right 87% and keys 89% of the time on GuitarSet. */
-export const HIGH_CONFIDENCE = 0.5;
+export { HIGH_CONFIDENCE, LOW_CONFIDENCE };
+
+export type ConfidenceLevel = 'high' | 'medium' | 'low';
 
 /** The level for a 0–1 confidence; undefined when the analysis gave none. */
 export function confidenceLevel(confidence: number | undefined): ConfidenceLevel | undefined {

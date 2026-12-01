@@ -143,6 +143,17 @@ export interface NumeralEstimate extends Numeral {
 }
 
 /**
+ * The key segment that holds `time`; before the first segment the first, after or between
+ * segments the last.
+ */
+export function keyAt(keys: readonly KeyEstimate[], time: number): KeyEstimate | undefined {
+  return (
+    keys.find((k) => k.start <= time && time < k.end) ??
+    (time < (keys[0]?.start ?? 0) ? keys[0] : keys.at(-1))
+  );
+}
+
+/**
  * Name every chord in the key segment that holds its midpoint. "N" stretches and chords outside
  * major and minor get no numeral; the next chord for secondary dominants skips "N".
  */
@@ -150,16 +161,14 @@ export function labelNumerals(
   chords: readonly ChordEstimate[],
   keys: readonly KeyEstimate[],
 ): NumeralEstimate[] {
-  const keyAt = (time: number): KeyOf | undefined => {
-    const segment =
-      keys.find((k) => k.start <= time && time < k.end) ??
-      (time < (keys[0]?.start ?? 0) ? keys[0] : keys.at(-1));
+  const keyOfAt = (time: number): KeyOf | undefined => {
+    const segment = keyAt(keys, time);
     return segment && { tonic: segment.tonic, tonality: tonalityOf(segment.mode) };
   };
   const sounding = chords.filter((c): c is ChordEstimate & { chord: Chord } => c.chord !== null);
   const out: NumeralEstimate[] = [];
   sounding.forEach((c, i) => {
-    const key = keyAt((c.start + c.end) / 2);
+    const key = keyOfAt((c.start + c.end) / 2);
     if (key === undefined) return;
     const numeral = romanNumeral(c.chord, key, sounding[i + 1]?.chord);
     if (numeral) out.push({ start: c.start, end: c.end, chord: c.chord, key, ...numeral });

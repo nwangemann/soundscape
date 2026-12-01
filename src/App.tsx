@@ -1,8 +1,10 @@
 import { useMemo, useReducer, useRef, useState } from 'react';
 import type { Analysis } from '@/core/analysis.ts';
+import { explain, type ExplanationSpan } from '@/core/explain.ts';
 import { correctedAnalysis, correctionsReducer } from '@/ui/corrections.ts';
 import { describeError, rejectFile, stageLabel } from '@/ui/files.ts';
-import { ChordTimeline } from '@/ui/ChordTimeline.tsx';
+import { ChordTimeline, type ChordTimelineHandle } from '@/ui/ChordTimeline.tsx';
+import { ExplanationPanel } from '@/ui/ExplanationPanel.tsx';
 import { ResultsHeader } from '@/ui/ResultsHeader.tsx';
 import { Upload } from '@/ui/Upload.tsx';
 import { analyzeFile, type ProgressStage } from '@/worker/client.ts';
@@ -90,12 +92,20 @@ interface ResultsProps {
 
 /**
  * One file's results. It holds the listener's chord corrections, so a new file (a new `key`)
- * starts with none; numerals and cadences are recomputed from the corrected chords here, on the
- * main thread, without analysing the audio again.
+ * starts with none; numerals, cadences and the explanations are recomputed from the corrected
+ * chords here, on the main thread, without analysing the audio again. Showing an explanation
+ * seeks the timeline to its chord and highlights the chords it is about.
  */
 function Results({ name, audioUrl, analysis, seconds }: ResultsProps) {
   const [edits, correct] = useReducer(correctionsReducer, []);
   const corrected = useMemo(() => correctedAnalysis(analysis, edits), [analysis, edits]);
+  const explanations = useMemo(() => explain(corrected), [corrected]);
+  const timeline = useRef<ChordTimelineHandle>(null);
+  const [shown, setShown] = useState<{ id: string; span: ExplanationSpan }>();
+  function show(id: string, span: ExplanationSpan) {
+    setShown({ id, span });
+    timeline.current?.show(span.start, span.chordIndex);
+  }
   return (
     <>
       <ResultsHeader fileName={name} analysis={corrected} seconds={seconds} />
@@ -105,7 +115,10 @@ function Results({ name, audioUrl, analysis, seconds }: ResultsProps) {
         detected={analysis.chords ?? []}
         edits={edits.length}
         onCorrect={correct}
+        highlight={shown?.span}
+        ref={timeline}
       />
+      <ExplanationPanel explanations={explanations} shown={shown} onShow={show} />
     </>
   );
 }

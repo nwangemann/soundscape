@@ -1,55 +1,22 @@
 // Layout and lookup for the chord timeline. No React and no DOM types, so it is unit-tested in Node.
 import type { ChordEstimate, KeyEstimate } from '@/core/analysis.ts';
-import type { Chord, ChordQuality } from '@/core/chord.ts';
+import type { Chord } from '@/core/chord.ts';
+import { chordName, numeralFlats, usesFlats } from '@/core/spelling.ts';
 import {
   tonalityOf,
   type CadenceEstimate,
   type CadenceType,
   type HarmonicFunction,
-  type KeyOf,
   type NumeralEstimate,
 } from '@/core/harmony.ts';
 import { confidenceLevel, type ConfidenceLevel } from './confidence.ts';
 
-const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
-const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
-
-/** Lead-sheet suffixes: "C", "Cm", "C7", "Cmaj7", "Cm7", "C°", "C°7", "Cø7", "C+", "Csus4". */
-const SUFFIX: Readonly<Record<ChordQuality, string>> = {
-  maj: '',
-  min: 'm',
-  dim: '°',
-  aug: '+',
-  sus2: 'sus2',
-  sus4: 'sus4',
-  '7': '7',
-  maj7: 'maj7',
-  min7: 'm7',
-  dim7: '°7',
-  hdim7: 'ø7',
-};
-
-// Keys written with flats: F, Bb, Eb, Ab, Db, Gb major and their relative minors.
-const FLAT_MAJOR_TONICS = new Set([5, 10, 3, 8, 1, 6]);
-
-/** Whether a key is written with flats, so its chords are too (Bb, not A#, in F major). */
-export function usesFlats(key: KeyOf | undefined): boolean {
-  if (!key) return false;
-  const relativeMajor = key.tonality === 'major' ? key.tonic : (key.tonic + 3) % 12;
-  return FLAT_MAJOR_TONICS.has(relativeMajor);
-}
+export { chordName, usesFlats };
 
 /** Whether chords at `time` are spelled with flats, from the key segment that holds it. */
 export function flatsAt(keys: readonly KeyEstimate[] | undefined, time: number): boolean {
   const key = keys?.find((k) => k.start <= time && time < k.end) ?? keys?.at(-1);
   return usesFlats(key && { tonic: key.tonic, tonality: tonalityOf(key.mode) });
-}
-
-/** A chord as a lead sheet writes it, e.g. "Am", "D7", "Bbmaj7"; "N.C." for no chord. */
-export function chordName(chord: Chord | null, flats = false): string {
-  if (!chord) return 'N.C.';
-  const names = flats ? FLATS : SHARPS;
-  return `${names[((chord.root % 12) + 12) % 12]}${SUFFIX[chord.quality]}`;
 }
 
 /** A stable string for a chord, for React keys: "7:maj", or "N" for no chord. */
@@ -88,7 +55,7 @@ const SAME_TIME = 1e-6;
 /**
  * Lay the chords out along a timeline of `length` seconds, each block as wide as its chord lasts,
  * with the numeral that starts at the same time beneath it. Chords are spelled with flats when the
- * numeral's key is written with flats.
+ * numeral's key is written with flats or the numeral itself has a flat (♭VI in C is Ab).
  */
 export function layoutBlocks(
   chords: readonly ChordEstimate[],
@@ -103,7 +70,7 @@ export function layoutBlocks(
       end: c.end,
       left: c.start / length,
       width: (c.end - c.start) / length,
-      name: chordName(c.chord, usesFlats(numeral?.key)),
+      name: chordName(c.chord, numeralFlats(numeral?.numeral, numeral?.key)),
       ...(numeral && { numeral: numeral.numeral, function: numeral.function }),
       ...withLevel(c.confidence),
       ...(c.userSet && { userSet: true as const }),

@@ -382,3 +382,141 @@ body {
 .timeline-hint p {
   margin: 0;
 }
+
+.chord[data-linked] {
+  box-shadow: inset 0 0 0 2px #d2a8ff;
+}
+
+.explanations {
+  width: min(60rem, calc(100vw - 2rem));
+  text-align: left;
+}
+
+.explanations h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.explanations ol {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.explanation {
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #30363d;
+  border-left: 3px solid #8b949e;
+  border-radius: 6px;
+  background: #161b22;
+}
+
+.explanation p {
+  margin: 0;
+}
+
+.explanation[data-kind='borrowed'] {
+  border-left-color: #ffa657;
+}
+
+.explanation[data-kind='secondary'] {
+  border-left-color: #d2a8ff;
+}
+
+.explanation[data-kind='chromatic'] {
+  border-left-color: #ff7b72;
+}
+
+.explanation[data-kind='key'],
+.explanation[data-kind='modulation'],
+.explanation[data-kind='mode'] {
+  border-left-color: #d29922;
+}
+
+.explanation[data-cadence='authentic'] {
+  border-left-color: #3fb950;
+}
+
+.explanation[data-cadence='plagal'] {
+  border-left-color: #58a6ff;
+}
+
+.explanation[data-cadence='deceptive'] {
+  border-left-color: #e3b341;
+}
+
+.explanation[data-tentative] {
+  border-style: dashed;
+  border-left-style: solid;
+}
+
+.explanation[data-tentative] .explanation-text {
+  color: #8b949e;
+}
+
+.explanation-kind {
+  color: #8b949e;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.explanation-title {
+  padding: 0.1rem 0;
+  border: 0;
+  background: none;
+  color: #58a6ff;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+p.explanation-title {
+  color: inherit;
+  cursor: auto;
+}
+
+.explanation-title:hover {
+  text-decoration: underline;
+}
+
+.explanation-title[aria-pressed='true'] {
+  color: #d2a8ff;
+}
+
+.explanation-time {
+  color: #8b949e;
+  font-weight: 400;
+}
+
+.explanation-text {
+  line-height: 1.45;
+}
+
+.explanation-places {
+  margin-top: 0.3rem !important;
+  color: #8b949e;
+  font-size: 0.85rem;
+}
+
+.explanation-places button {
+  margin-right: 0.3rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  background: #21262d;
+  color: #e6edf3;
+  font: inherit;
+  cursor: pointer;
+}
+
+.explanation-places button[data-tentative] {
+  border-style: dashed;
+}
+
+.explanation-places button[aria-pressed='true'] {
+  border-color: #d2a8ff;
+}
