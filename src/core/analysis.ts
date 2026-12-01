@@ -18,6 +18,11 @@ export interface KeyEstimate {
   readonly end: number;
   readonly tonic: number;
   readonly mode: Mode;
+  /**
+   * How clearly this key beat its closest rivals, 0–1 (see `refineKeysWithChords`). Absent when the
+   * detector does not measure it.
+   */
+  readonly confidence?: number;
 }
 
 /** A stretch of audio holding one chord; `chord: null` means no chord ("N"). */
@@ -25,6 +30,11 @@ export interface ChordEstimate {
   readonly start: number;
   readonly end: number;
   readonly chord: Chord | null;
+  /**
+   * How clearly this chord beat the next-best label in its beats, 0–1 (see `trackChords`). Absent
+   * when the detector does not measure it.
+   */
+  readonly confidence?: number;
 }
 
 /**

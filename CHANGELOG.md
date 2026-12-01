@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Confidence: each chord and key segment carries a 0–1 confidence from the margin of its detector's score over the runner-up ([ADR 0013](docs/adr/0013-confidence-from-score-margins.md)). The chord timeline shades blocks by it (uncertain chords faded with a dashed outline and explained under the timeline), and the results header shades the key and warns in words when a related key fits almost as well. `npm run eval` prints accuracy by confidence bin; on GuitarSet, chord MajMin rises from 55.5% in the lowest bin to 88.3% in the highest, and exact key from 60.1% to 90.3%. Detection results are unchanged on both sets.
 - Upload screen: drop an audio file anywhere on the page or pick one; unsupported, empty and undecodable files get a plain-language message; progress names the step in progress. A Playwright test checks that the page and its worker fetch nothing but the app's own files while a clip is analysed.
 - M0 gate verdict: go, provisional on the full-band check ([ADR 0011](docs/adr/0011-m0-gate-verdict.md)). GuitarSet passes key, chords, tempo on steady grooves and speed; the five FMA mixes analyse in 1.6–1.8 s per 4 minutes and await labels.
 - Evaluation set of five CC BY 4.0 full-band mixes from the Free Music Archive (audio not committed): `npm run import:fma -- --download` fetches and converts them, `labels/fma/` holds a label file per track to fill in by ear, and `npm run eval -- --set realset/fma` scores the labelled ones. Beats are scored only on pieces with tapped beats.

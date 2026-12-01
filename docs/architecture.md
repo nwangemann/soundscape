@@ -46,13 +46,23 @@ The file is never uploaded, and no part of it leaves the device.
 ## Results header
 
 - `src/ui/ResultsHeader.tsx`: once an analysis finishes, shows the file name, the key and mode, the tempo and how long the analysis took. It is a status region, so a screen reader announces it when it appears.
-- `src/ui/summary.ts`: the wording, pure TypeScript and unit-tested. `summarizeKeys` names the key segment that covers the most time ("A minor") and, when there are other keys, adds a note naming them once each in the order they first appear ("modulates to D major and E minor"). `formatTempo` rounds to whole BPM; `formatDuration` gives "1.6 s" under ten seconds, whole seconds under a minute, then minutes and seconds. A missing key or tempo reads "Unknown".
+- `src/ui/summary.ts`: the wording, pure TypeScript and unit-tested. `summarizeKeys` names the key segment that covers the most time ("A minor") and, when there are other keys, adds a note naming them once each in the order they first appear ("modulates to D major and E minor"). `formatTempo` rounds to whole BPM; `formatDuration` gives "1.6 s" under ten seconds, whole seconds under a minute, then minutes and seconds. A missing key or tempo reads "Unknown". The key is shaded by its confidence (see [Confidence](#confidence)); when it is low, a note in words says that a closely related key fits almost as well.
 
 ## Chord timeline
 
-- `src/ui/ChordTimeline.tsx`: under the header, an `<audio>` player for the analysed file and its chords on a horizontal timeline. Each block is as wide as its chord lasts (48 px a second, at least the full width, scrolling sideways for longer files) and shows the chord name with its Roman numeral beneath, coloured when the chord is a secondary dominant, borrowed or chromatic. Cadences are flagged with a line and their type (authentic, plagal, deceptive) at the start of the arrival chord. A playhead follows playback, read from the audio clock every animation frame while playing; the chord under it is highlighted (`aria-current`), and the view scrolls to keep the playhead in sight while playing. Clicking a chord seeks to its start.
+- `src/ui/ChordTimeline.tsx`: under the header, an `<audio>` player for the analysed file and its chords on a horizontal timeline. Each block is as wide as its chord lasts (48 px a second, at least the full width, scrolling sideways for longer files) and shows the chord name with its Roman numeral beneath, coloured when the chord is a secondary dominant, borrowed or chromatic. Cadences are flagged with a line and their type (authentic, plagal, deceptive) at the start of the arrival chord. A playhead follows playback, read from the audio clock every animation frame while playing; the chord under it is highlighted (`aria-current`), and the view scrolls to keep the playhead in sight while playing. Clicking a chord seeks to its start. Each block is shaded by the chord's confidence level (`data-confidence`): high is solid, medium lighter, low faded with a dashed outline and an "(uncertain)" label for screen readers. The tooltip says the level in words, and a line under the timeline explains the fading whenever some chord is low.
 - `src/App.tsx` keeps a local object URL of the picked file for the player and revokes it when the next file comes in, so playback reads the file on the device and nothing is uploaded.
-- `src/ui/timeline.ts`: the layout and lookups, pure TypeScript and unit-tested. `layoutBlocks` places each chord as a share of the timeline (the audio's duration, or the last chord's end if that is later) and pairs it with the numeral that starts with it; `blockIndexAt` finds the chord at a time by binary search; `cadenceMarks` places and names the cadences ("Authentic cadence, V to I"). `chordName` writes chords as a lead sheet does ("Am", "D7", "Cmaj7", "B°", "Bø7", "N.C." for no chord), with flats in flat keys (Bb, not A#, in F major).
+- `src/ui/timeline.ts`: the layout and lookups, pure TypeScript and unit-tested. `layoutBlocks` places each chord as a share of the timeline (the audio's duration, or the last chord's end if that is later) and pairs it with the numeral that starts with it; `layoutBlocks` also carries each chord's confidence and level; `blockIndexAt` finds the chord at a time by binary search; `cadenceMarks` places and names the cadences ("Authentic cadence, V to I"). `chordName` writes chords as a lead sheet does ("Am", "D7", "Cmaj7", "B°", "Bø7", "N.C." for no chord), with flats in flat keys (Bb, not A#, in F major).
+
+## Confidence
+
+Each chord and key segment carries a `confidence` from 0 to 1, from how clearly the detector's own score picked it over the runner-up ([ADR 0013](adr/0013-confidence-from-score-margins.md)). It does not change any result.
+
+- **Chord**: in each beat, the chosen label's template score minus the best other label's, averaged over the chord's beats by length, divided by 0.12 and clamped. "N" on quiet beats scores how far below the silence threshold they are, so a fading tail is unsure.
+- **Key**: the chosen key's score lead over its best neighbour (relative, a fifth either way, parallel) in the chord-aware step, divided by 0.5 and clamped; profile fit alone for a segment without chords. Merged segments average by length.
+- `src/ui/confidence.ts` maps confidence to levels (low below 0.25, medium below 0.5, high) and words.
+
+On GuitarSet, chords marked low are right 55.5% of the time and chords marked 75–100% 88.3%; keys 60.1% and 90.3%. Pop loops that are all-diatonic in the relative minor get a low key confidence even when the key is right. A diminished triad that reads clearly as a dominant seventh still gets a high one: a margin cannot flag a confident mistake.
 
 ## Key detection
 
@@ -116,6 +126,7 @@ The metrics follow MIREX conventions so scores compare with published results:
 - **Tempo**: right if within 4% of the reference (the go/no-go threshold); double, half, triple and third tempo are reported separately as octave errors.
 - **Beats**: F-measure with a ±70 ms window, each reference beat matched at most once.
 - **Speed**: analysis time per minute of audio, projected to a 4-minute song.
+- **Confidence**: when the estimates carry confidence, the share of chord time (MajMin) and key time (exact) that is right in each confidence bin (0–25%, 25–50%, 50–75%, 75–100%), pooled over the set, with each bin's share of the time.
 
 Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, numerals 21.9%, cadence F 0%, tempo 12.5%. Current core: key exact 99.2%, MajMin 98.2%, numerals 98.9%, cadence F 98.8%, tempo within 4% 100%, beat F 99.9%.
 

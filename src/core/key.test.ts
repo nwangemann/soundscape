@@ -124,24 +124,28 @@ describe('neighbourKeys', () => {
   });
 });
 
+/** The confidence of each refined key segment. */
+const confidence = (chords: ChordEstimate[], keys = [segment(0, 'major')]) =>
+  refineKeysWithChords(keys, flat, chords).map((k) => k.confidence);
+
 describe('refineKeysWithChords', () => {
   it('moves a fifth-above reading back to the tonic of a ii–V–I loop', () => {
     const chords = timeline([Dm, G7, C, C, Dm, G7, C, C]);
-    expect(refineKeysWithChords([segment(7, 'major')], flat, chords)).toEqual([
+    expect(refineKeysWithChords([segment(7, 'major')], flat, chords)).toMatchObject([
       segment(0, 'major'),
     ]);
   });
 
   it('picks the relative minor when the chords centre on it', () => {
     const chords = timeline([Am, Dm, E7, Am, Am, F, E7, Am]);
-    expect(refineKeysWithChords([segment(0, 'major')], flat, chords)).toEqual([
+    expect(refineKeysWithChords([segment(0, 'major')], flat, chords)).toMatchObject([
       segment(9, 'minor'),
     ]);
   });
 
   it('leaves a segment without major or minor chords alone', () => {
     const chords: ChordEstimate[] = [{ start: 0, end: 16, chord: null }];
-    expect(refineKeysWithChords([segment(7, 'major')], flat, chords)).toEqual([
+    expect(refineKeysWithChords([segment(7, 'major')], flat, chords)).toMatchObject([
       segment(7, 'major'),
     ]);
   });
@@ -149,7 +153,43 @@ describe('refineKeysWithChords', () => {
   it('merges neighbouring segments that end up in the same key', () => {
     const chords = timeline([Dm, G7, C, C, Dm, G7, C, C]);
     const keys = [segment(7, 'major', 0, 8), segment(0, 'major', 8, 16)];
-    expect(refineKeysWithChords(keys, flat, chords)).toEqual([segment(0, 'major')]);
+    expect(refineKeysWithChords(keys, flat, chords)).toMatchObject([segment(0, 'major')]);
+  });
+
+  it('is surer of a cadencing ii–V–I than of a loop that could be I–V or IV–I', () => {
+    const [clear] = confidence(timeline([Dm, G7, C, C, Dm, G7, C, C]));
+    const G = { root: 7, quality: 'maj' } as const;
+    const [unsure] = confidence(timeline([C, G, C, G, C, G, C, G]));
+    expect(clear).toBeGreaterThan(0.5);
+    expect(unsure).toBeLessThan(0.25);
+    expect(clear).toBeGreaterThan(unsure ?? 1);
+  });
+
+  it('has no confidence in a segment without chords whose profile fits every key alike', () => {
+    expect(confidence([{ start: 0, end: 16, chord: null }])).toEqual([0]);
+  });
+
+  it('averages confidence by length when it merges segments', () => {
+    const chords = timeline([Dm, G7, C, C, Dm, G7, C, C, C, C, C, C]);
+    const keys = [segment(7, 'major', 0, 16), segment(0, 'major', 16, 24)];
+    const parts = [
+      confidence(chords.slice(0, 8), [keys[0] ?? segment(7, 'major')])[0] ?? 0,
+      confidence(chords.slice(8), [keys[1] ?? segment(0, 'major')])[0] ?? 0,
+    ];
+    const [merged] = confidence(chords, keys);
+    expect(merged).toBeCloseTo((parts[0] ?? 0) * (2 / 3) + (parts[1] ?? 0) * (1 / 3), 9);
+  });
+
+  it('keeps every confidence within 0–1 and never changes the key it picks', () => {
+    const chords = timeline([Am, Dm, E7, Am, Am, F, E7, Am]);
+    const sure = refineKeysWithChords([segment(0, 'major')], flat, chords, {
+      confidenceMargin: 0.01,
+    });
+    const plain = refineKeysWithChords([segment(0, 'major')], flat, chords);
+    expect(sure[0]?.confidence).toBe(1);
+    expect(sure.map(({ tonic, mode }) => ({ tonic, mode }))).toEqual(
+      plain.map(({ tonic, mode }) => ({ tonic, mode })),
+    );
   });
 });
 

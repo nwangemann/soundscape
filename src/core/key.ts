@@ -170,6 +170,11 @@ export interface ChordKeyOptions {
   readonly tonicWeight?: number;
   /** Bonus when the segment's last chord is the candidate's tonic triad. */
   readonly endingWeight?: number;
+  /**
+   * Score lead over the best other neighbouring key that counts as full confidence. It does not
+   * change which key is chosen.
+   */
+  readonly confidenceMargin?: number;
 }
 
 export const CHORD_KEY_DEFAULTS = {
@@ -178,6 +183,7 @@ export const CHORD_KEY_DEFAULTS = {
   diatonicWeight: 1,
   tonicWeight: 1,
   endingWeight: 0.1,
+  confidenceMargin: 0.5,
 } as const satisfies Required<ChordKeyOptions>;
 
 /** The keys a profile most often confuses with `key`: itself, relative, a fifth up and down, parallel. */
@@ -202,6 +208,11 @@ export function neighbourKeys(key: KeyOf): KeyOf[] {
  * time that is diatonic, the share on the tonic triad, and whether the last chord is the tonic,
  * and the best one wins. Segment boundaries are kept. Segments without major or minor chords are
  * left as they are; neighbours that end up in the same key are merged.
+ *
+ * Each segment also gets a `confidence`, 0–1: the winning key's score lead over the best other
+ * neighbour, divided by `confidenceMargin` and clamped (for a segment without chords, the lead in
+ * profile fit alone). A low value means a relative, fifth-related or parallel key fits nearly as
+ * well. Merged segments average their confidence by length.
  */
 export function refineKeysWithChords(
   segments: readonly KeyEstimate[],
@@ -209,12 +220,12 @@ export function refineKeysWithChords(
   chords: readonly ChordEstimate[],
   options: ChordKeyOptions = {},
 ): KeyEstimate[] {
-  const { profile, profileWeight, diatonicWeight, tonicWeight, endingWeight } = {
+  const { profile, profileWeight, diatonicWeight, tonicWeight, endingWeight, confidenceMargin } = {
     ...CHORD_KEY_DEFAULTS,
     ...options,
   };
   const { frames, hop } = chromagram;
-  const refined = segments.map((segment) => {
+  const refined = segments.map((segment): KeyEstimate => {
     const inside = chords.filter(
       (c): c is ChordEstimate & { chord: Chord } =>
         c.chord !== null &&
@@ -222,7 +233,6 @@ export function refineKeysWithChords(
         c.start < segment.end &&
         romanNumeral(c.chord, { tonic: 0, tonality: 'major' }) !== undefined,
     );
-    if (inside.length === 0) return segment;
     const total = inside.reduce((sum, c) => sum + c.end - c.start, 0);
     const from = Math.max(0, Math.round(segment.start / hop));
     const to = Math.min(frames.length, Math.round(segment.end / hop));
@@ -232,7 +242,11 @@ export function refineKeysWithChords(
     }
     const fit = keyCorrelations(sum, KEY_PROFILES[profile]);
 
+    // Without chords only the profile term is scored, and the tracked key is kept.
     const score = (key: KeyOf) => {
+      const profileScore =
+        profileWeight * (fit[(key.tonality === 'major' ? 0 : 12) + key.tonic] ?? 0);
+      if (inside.length === 0) return profileScore;
       let diatonic = 0;
       let tonic = 0;
       for (const c of inside) {
@@ -245,26 +259,39 @@ export function refineKeysWithChords(
       const ending = last && romanNumeral(last.chord, key)?.numeral;
       const endsHome = ending === 'I' || ending === 'i' ? 1 : 0;
       return (
-        profileWeight * (fit[(key.tonality === 'major' ? 0 : 12) + key.tonic] ?? 0) +
+        profileScore +
         (diatonicWeight * diatonic) / total +
         (tonicWeight * tonic) / total +
         endingWeight * endsHome
       );
     };
-    let best = { tonic: segment.tonic, tonality: tonalityOf(segment.mode) };
-    let bestScore = -Infinity;
-    for (const key of neighbourKeys(best)) {
-      const s = score(key);
-      if (s > bestScore) [best, bestScore] = [key, s];
-    }
-    return { ...segment, tonic: best.tonic, mode: best.tonality };
+    const tracked = { tonic: segment.tonic, tonality: tonalityOf(segment.mode) };
+    const scored = neighbourKeys(tracked).map((key) => ({ key, score: score(key) }));
+    let best = scored[0] ?? { key: tracked, score: 0 };
+    if (inside.length > 0) for (const s of scored) if (s.score > best.score) best = s;
+    // Confidence: the winner's lead over the best other neighbour, scaled so `confidenceMargin`
+    // reads as 1. These neighbours are the keys a key finder most often confuses.
+    const rival = Math.max(...scored.filter((s) => s !== best).map((s) => s.score));
+    const lead = (best.score - rival) / confidenceMargin;
+    const confidence = Number.isFinite(lead) ? Math.min(1, Math.max(0, lead)) : 0;
+    if (inside.length === 0) return { ...segment, confidence };
+    return {
+      ...segment,
+      tonic: best.key.tonic,
+      mode: best.key.tonality,
+      confidence,
+    };
   });
-  // Neighbours that now share a key become one segment.
+  // Neighbours that now share a key become one segment, with confidence averaged by length.
   const merged: KeyEstimate[] = [];
   for (const segment of refined) {
     const last = merged.at(-1);
     if (last && last.tonic === segment.tonic && last.mode === segment.mode) {
-      merged[merged.length - 1] = { ...last, end: segment.end };
+      const before = last.end - last.start;
+      const after = segment.end - segment.start;
+      const confidence =
+        ((last.confidence ?? 0) * before + (segment.confidence ?? 0) * after) / (before + after);
+      merged[merged.length - 1] = { ...last, end: segment.end, confidence };
     } else merged.push(segment);
   }
   return merged;

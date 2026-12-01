@@ -8,6 +8,7 @@ import type {
   KeyOf,
   NumeralEstimate,
 } from '@/core/harmony.ts';
+import { confidenceLevel, type ConfidenceLevel } from './confidence.ts';
 
 const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
 const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
@@ -54,6 +55,9 @@ export interface ChordBlock {
   /** Roman numeral in its key; absent for "N.C." and chords outside major and minor. */
   readonly numeral?: string;
   readonly function?: HarmonicFunction;
+  /** The chord's confidence, 0–1, and its level; absent when the analysis gave none. */
+  readonly confidence?: number;
+  readonly level?: ConfidenceLevel;
 }
 
 /** The timeline's length: the audio's duration, or the last chord's end when that is later or the duration is unknown. */
@@ -87,8 +91,15 @@ export function layoutBlocks(
       width: (c.end - c.start) / length,
       name: chordName(c.chord, usesFlats(numeral?.key)),
       ...(numeral && { numeral: numeral.numeral, function: numeral.function }),
+      ...withLevel(c.confidence),
     };
   });
+}
+
+/** A confidence with its level, or nothing when there is no confidence. */
+function withLevel(confidence: number | undefined) {
+  const level = confidenceLevel(confidence);
+  return confidence !== undefined && level ? { confidence, level } : {};
 }
 
 /**

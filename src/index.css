@@ -200,6 +200,47 @@ body {
   font-weight: 600;
 }
 
+/* Confidence shading: a clear match is solid, a fairly clear one lighter, an unsure one faded
+   with a dashed outline. Text keeps enough contrast to read at every level. */
+.chord[data-confidence='medium'] {
+  background: #1b2027;
+}
+
+.chord[data-confidence='low'] {
+  border-style: dashed;
+  border-color: #6e7681;
+  background: transparent;
+  color: #9198a1;
+}
+
+.chord[data-confidence='low'][aria-current] {
+  border-color: #58a6ff;
+  background: #16263a;
+}
+
+.timeline-legend {
+  margin: 0;
+  color: #8b949e;
+  font-size: 0.85rem;
+}
+
+.results-key[data-confidence='medium'] .results-key-name {
+  color: #c9d1d9;
+}
+
+.results-key[data-confidence='low'] .results-key-name {
+  color: #9198a1;
+  text-decoration: underline dashed #6e7681;
+  text-underline-offset: 0.3em;
+}
+
+.results-hint {
+  max-width: 18rem;
+  margin: 0.5rem auto 0;
+  color: #d29922;
+  font-size: 0.8rem;
+}
+
 .chord-numeral {
   color: #8b949e;
   font-family: Georgia, 'Times New Roman', serif;

@@ -1,6 +1,7 @@
 // Words for the results header. No React and no DOM types, so the wording is unit-tested in Node.
 import type { KeyEstimate } from '@/core/analysis.ts';
 import { keyName } from '@/core/mode.ts';
+import { confidenceLevel, UNSURE_KEY_HINT, type ConfidenceLevel } from './confidence.ts';
 
 /** The key segment that covers the most time; the first one wins a tie. */
 export function mainKey(keys: readonly KeyEstimate[] | undefined): KeyEstimate | undefined {
@@ -22,6 +23,10 @@ export interface KeySummary {
   readonly name: string;
   /** "modulates to D major", naming the other keys in the order they first appear; absent when the piece stays in one key. */
   readonly note?: string;
+  /** How sure the main key is; absent when the analysis gave no confidence. */
+  readonly confidence?: ConfidenceLevel;
+  /** A plain-language warning when the main key is uncertain. */
+  readonly hint?: string;
 }
 
 export function summarizeKeys(keys: readonly KeyEstimate[] | undefined): KeySummary {
@@ -29,7 +34,13 @@ export function summarizeKeys(keys: readonly KeyEstimate[] | undefined): KeySumm
   if (!main || !keys) return { name: 'Unknown' };
   const name = keyName(main);
   const others = [...new Set(keys.map(keyName))].filter((other) => other !== name);
-  return others.length === 0 ? { name } : { name, note: `modulates to ${list(others)}` };
+  const confidence = confidenceLevel(main.confidence);
+  return {
+    name,
+    ...(others.length > 0 && { note: `modulates to ${list(others)}` }),
+    ...(confidence && { confidence }),
+    ...(confidence === 'low' && { hint: UNSURE_KEY_HINT }),
+  };
 }
 
 /** Tempo rounded to whole beats per minute, e.g. "112 BPM". */

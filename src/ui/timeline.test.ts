@@ -81,6 +81,20 @@ describe('timelineLength', () => {
 });
 
 describe('layoutBlocks', () => {
+  it("carries each chord's confidence and level, and none when the chord has none", () => {
+    const chords = [
+      { ...chord(0, 2, 0, 'maj'), confidence: 0.9 },
+      { ...chord(2, 4, 7, 'maj'), confidence: 0.1 },
+      chord(4, 6, 9, 'min'),
+    ];
+    const blocks = layoutBlocks(chords, [], 6);
+    expect(blocks.map((b) => [b.confidence, b.level])).toEqual([
+      [0.9, 'high'],
+      [0.1, 'low'],
+      [undefined, undefined],
+    ]);
+  });
+
   it('sizes blocks by duration and puts each numeral under its chord', () => {
     const chords = [
       chord(0, 2, 0, 'maj'),

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Analysis, ChordEstimate } from '@/core/analysis.ts';
+import { chordConfidenceText, UNSURE_CHORDS_HINT } from './confidence.ts';
 import {
   blockIndexAt,
   cadenceMarks,
@@ -23,7 +24,9 @@ const percent = (share: number) => `${(share * 100).toFixed(4)}%`;
 /**
  * The recording's player and its chords on a horizontal timeline: each block as wide as the
  * chord lasts, its Roman numeral beneath, cadences flagged where they arrive. A playhead follows
- * playback, the sounding chord is highlighted, and clicking a chord seeks to its start.
+ * playback, the sounding chord is highlighted, and clicking a chord seeks to its start. Blocks
+ * are shaded by confidence: uncertain chords are faded with a dashed outline, and a line under
+ * the timeline says what that means.
  */
 export function ChordTimeline({ audioUrl, analysis }: ChordTimelineProps) {
   const audio = useRef<HTMLAudioElement>(null);
@@ -43,6 +46,7 @@ export function ChordTimeline({ audioUrl, analysis }: ChordTimelineProps) {
     [analysis.cadences, length],
   );
   const current = blockIndexAt(blocks, time);
+  const anyUnsure = blocks.some((block) => block.level === 'low');
 
   // timeupdate fires only a few times a second; follow the audio clock every frame while playing.
   useEffect(() => {
@@ -111,24 +115,31 @@ export function ChordTimeline({ audioUrl, analysis }: ChordTimelineProps) {
                 ))}
               </ol>
               <ol className="timeline-chords" aria-label="Chords">
-                {blocks.map((block, index) => (
-                  <li
-                    key={block.start}
-                    style={{ left: percent(block.left), width: percent(block.width) }}
-                  >
-                    <button
-                      type="button"
-                      className="chord"
-                      data-function={block.function}
-                      aria-current={index === current || undefined}
-                      title={`${block.name}${block.numeral ? ` (${block.numeral})` : ''} at ${formatClock(block.start)}`}
-                      onClick={() => seek(block.start)}
+                {blocks.map((block, index) => {
+                  const sureness = chordConfidenceText(block.level);
+                  return (
+                    <li
+                      key={block.start}
+                      style={{ left: percent(block.left), width: percent(block.width) }}
                     >
-                      <span className="chord-name">{block.name}</span>
-                      <span className="chord-numeral">{block.numeral ?? ' '}</span>
-                    </button>
-                  </li>
-                ))}
+                      <button
+                        type="button"
+                        className="chord"
+                        data-function={block.function}
+                        data-confidence={block.level}
+                        aria-current={index === current || undefined}
+                        title={`${block.name}${block.numeral ? ` (${block.numeral})` : ''} at ${formatClock(block.start)}${sureness ? ` · ${sureness}` : ''}`}
+                        onClick={() => seek(block.start)}
+                      >
+                        <span className="chord-name">{block.name}</span>
+                        <span className="chord-numeral">{block.numeral ?? ' '}</span>
+                        {block.level === 'low' && (
+                          <span className="visually-hidden">(uncertain)</span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
               </ol>
               <div
                 className="playhead"
@@ -140,6 +151,7 @@ export function ChordTimeline({ audioUrl, analysis }: ChordTimelineProps) {
           <p className="timeline-hint">
             {formatClock(time)} / {formatClock(length)} · Click a chord to jump to it.
           </p>
+          {anyUnsure && <p className="timeline-legend">{UNSURE_CHORDS_HINT}</p>}
         </>
       )}
     </section>

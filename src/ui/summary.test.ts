@@ -25,6 +25,17 @@ describe('mainKey', () => {
 });
 
 describe('summarizeKeys', () => {
+  it('rates the main key and warns in plain words when it is uncertain', () => {
+    const sure = { ...key(0, 30, 7, 'major'), confidence: 0.8 };
+    const unsure = { ...key(0, 30, 7, 'major'), confidence: 0.1 };
+    expect(summarizeKeys([sure])).toEqual({ name: 'G major', confidence: 'high' });
+    expect(summarizeKeys([unsure])).toEqual({
+      name: 'G major',
+      confidence: 'low',
+      hint: 'uncertain: a closely related key (relative, a fifth away or parallel) fits almost as well',
+    });
+  });
+
   it('names a single key with its mode', () => {
     expect(summarizeKeys([key(0, 30, 9, 'minor')])).toEqual({ name: 'A minor' });
     expect(summarizeKeys([key(0, 30, 2, 'dorian')])).toEqual({ name: 'D dorian' });

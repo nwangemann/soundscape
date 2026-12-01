@@ -10,8 +10,8 @@ interface ResultsHeaderProps {
 }
 
 /**
- * The top of the results: the file, its main key (with a note when it changes key), its tempo
- * and how long the analysis took. A status region, so screen readers announce it when it appears.
+ * The top of the results: the file, its main key (with a note when it changes key, shaded by
+ * confidence with a warning when it is uncertain), its tempo and how long the analysis took. A status region, so screen readers announce it when it appears.
  */
 export function ResultsHeader({ fileName, analysis, seconds }: ResultsHeaderProps) {
   const key = summarizeKeys(analysis.keys);
@@ -21,9 +21,10 @@ export function ResultsHeader({ fileName, analysis, seconds }: ResultsHeaderProp
       <dl>
         <div>
           <dt>Key</dt>
-          <dd>
-            {key.name}
-            {key.note && <span className="results-note">{key.note}</span>}
+          <dd className="results-key" data-confidence={key.confidence}>
+            <span className="results-key-name">{key.name}</span>
+            {key.note && <span className="results-note"> {key.note}</span>}
+            {key.hint && <span className="results-note results-hint"> {key.hint}</span>}
           </dd>
         </div>
         <div>

@@ -7,9 +7,11 @@ import { parseArgs } from 'node:util';
 import type { Audio } from '../src/core/analysis.ts';
 import { ANALYZERS, type AnalyzerName } from '../src/eval/analyzers.ts';
 import {
+  CONFIDENCE_EDGES,
   scorePiece,
   summarize,
   TEMPO_TOLERANCE,
+  type ConfidenceBin,
   type PieceScore,
   type Summary,
 } from '../src/eval/metrics.ts';
@@ -128,6 +130,19 @@ const describe = (summary: Summary) =>
     `beat F ${percent(summary.beats?.fMeasure)}`,
   ].join(' · ');
 
+/** "0–25%: 41.0% right over 12% of the time · …", or undefined when nothing carries confidence. */
+const describeBins = (bins: readonly ConfidenceBin[] | undefined) => {
+  if (!bins) return undefined;
+  const total = bins.reduce((sum, b) => sum + b.seconds, 0);
+  return bins
+    .map((bin, i) => {
+      const range = `${100 * (CONFIDENCE_EDGES[i - 1] ?? 0)}–${100 * (CONFIDENCE_EDGES[i] ?? 1)}%`;
+      const accuracy = bin.seconds === 0 ? '—' : percent(bin.correct / bin.seconds);
+      return `${range}: ${accuracy} right over ${percent(total === 0 ? 0 : bin.seconds / total)} of the time`;
+    })
+    .join(' · ');
+};
+
 const overall = summarize(rows.map((r) => r.score));
 console.log('\nBy style');
 const styles = [...new Set(rows.map((r) => r.style))];
@@ -146,6 +161,10 @@ const audioMinutes = rows.reduce((sum, r) => sum + r.audioSeconds, 0) / 60;
 const analysisTotal = rows.reduce((sum, r) => sum + r.analysisSeconds, 0);
 const perFourMinutes = (analysisTotal / audioMinutes) * 4;
 console.log(`\nOverall  ${describe(overall)}`);
+const chordBins = describeBins(overall.chords?.byConfidence);
+const keyBins = describeBins(overall.key?.byConfidence);
+if (chordBins) console.log(`Chord MajMin by confidence  ${chordBins}`);
+if (keyBins) console.log(`Key exact by confidence     ${keyBins}`);
 console.log(
   `Speed    ${analysisTotal.toFixed(2)} s for ${audioMinutes.toFixed(1)} min of audio → ${perFourMinutes.toFixed(2)} s per 4-minute song`,
 );

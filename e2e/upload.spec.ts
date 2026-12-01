@@ -53,7 +53,7 @@ test('a picked clip is analysed and nothing but the app itself is fetched', asyn
   await expect(header.getByRole('heading')).toHaveText(`${clip.piece.id}.wav`);
   await expect(header.getByRole('term')).toHaveText(['Key', 'Tempo', 'Analysis time']);
   await expect(header.getByRole('definition')).toHaveText([
-    'G major',
+    /^G major/,
     `${clip.piece.bpm} BPM`,
     /^\d+(?:\.\d)? s$/,
   ]);
@@ -87,7 +87,7 @@ test('a dropped clip is analysed', async ({ page }) => {
   await expect(page.getByRole('progressbar', { name: 'Progress' })).toBeVisible();
   await expect(
     page.getByRole('status', { name: 'Analysis results' }).getByRole('definition').first(),
-  ).toHaveText('G major', { timeout: 30_000 });
+  ).toHaveText(/^G major/, { timeout: 30_000 });
 });
 
 test('a dropped file that is not audio is refused in plain words', async ({ page }) => {
@@ -161,4 +161,43 @@ test('the chord timeline shows chords with numerals, and a click moves the playh
   }).toPass();
   const seconds = await audio.evaluate((element: { currentTime: number }) => element.currentTime);
   expect(seconds).toBeGreaterThan(0);
+});
+
+test('chords and the key are shaded by confidence, with a plain hint when unsure', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('Audio file').setInputFiles({
+    name: `${clip.piece.id}.wav`,
+    mimeType: 'audio/wav',
+    buffer: clip.wav,
+  });
+
+  // The clip loops I–V–vi–IV in G: every chord is diatonic in E minor too, so the relative key
+  // fits almost as well and the header says so in words.
+  const header = page.getByRole('status', { name: 'Analysis results' });
+  const key = header.getByRole('definition').first();
+  await expect(key).toHaveAttribute('data-confidence', 'low', { timeout: 30_000 });
+  await expect(key).toHaveText(
+    'G major uncertain: a closely related key (relative, a fifth away or parallel) fits almost as well',
+  );
+
+  // Every chord carries a level, and its tooltip says it in words.
+  const timeline = page.getByRole('region', { name: 'Chord timeline' });
+  const blocks = timeline.getByRole('list', { name: 'Chords' }).getByRole('button');
+  const levels = await blocks.evaluateAll((buttons) =>
+    buttons.map((button) => button.getAttribute('data-confidence')),
+  );
+  expect(levels.length).toBeGreaterThan(0);
+  for (const level of levels) expect(['high', 'medium', 'low']).toContain(level);
+  expect(levels.filter((level) => level !== 'low').length).toBeGreaterThan(levels.length / 2);
+  await expect(blocks.first()).toHaveAttribute('title', /· (?:clear|fairly clear) match$|unsure/);
+
+  // Unsure chords are named as such for screen readers, and the legend explains the fading
+  // exactly when some chord is unsure.
+  const unsure = levels.filter((level) => level === 'low').length;
+  await expect(blocks.filter({ hasText: '(uncertain)' })).toHaveCount(unsure);
+  await expect(
+    timeline.getByText(/another chord fits almost as well, so check them by ear/),
+  ).toHaveCount(unsure > 0 ? 1 : 0);
 });

@@ -22,6 +22,11 @@ export interface ChordOptions {
   readonly seventhWeight?: number;
   /** Weight of the minor seventh over a major triad (the dominant seventh variant). */
   readonly dominantWeight?: number;
+  /**
+   * Template-score margin over the next-best label that counts as full confidence. It scales the
+   * reported confidence only; it does not change which chords are chosen.
+   */
+  readonly confidenceMargin?: number;
 }
 
 export const CHORD_DEFAULTS = {
@@ -30,6 +35,7 @@ export const CHORD_DEFAULTS = {
   compression: 1,
   seventhWeight: 0.5,
   dominantWeight: 0.75,
+  confidenceMargin: 0.12,
 } as const satisfies Required<ChordOptions>;
 
 /** Candidate labels: 0–11 are C…B major, 12–23 are C…B minor, 24 is "N". */
@@ -119,13 +125,19 @@ function segmentChroma(chromagram: Chromagram, start: number, end: number): Floa
  * `segmentBoundaries`), each segment is scored by cosine similarity against the 24 major and minor
  * triads (each label taking its best triad or seventh-chord variant), quiet segments are scored as "N", and a Viterbi pass picks the label sequence with the
  * best total score minus `switchCost` per change. Adjacent equal labels are merged.
+ *
+ * Each chord also gets a `confidence`, 0–1: in each of its beats, the chosen label's template
+ * score minus the best other label's, divided by `confidenceMargin`, then averaged over the beats
+ * by length and clamped. A low value means another chord (often one sharing two notes) matched
+ * about as well, or smoothing held the chord through beats that fit another one better. "N" on
+ * quiet beats scores how far below the silence threshold they are, so a fading tail is unsure.
  */
 export function trackChords(
   chromagram: Chromagram,
   beats: readonly number[],
   options: ChordOptions = {},
 ): ChordEstimate[] {
-  const { switchCost, silence, compression, seventhWeight, dominantWeight } = {
+  const { switchCost, silence, compression, seventhWeight, dominantWeight, confidenceMargin } = {
     ...CHORD_DEFAULTS,
     ...options,
   };
@@ -189,13 +201,43 @@ export function trackChords(
   }
   path.reverse();
 
-  const out: { start: number; end: number; label: number }[] = [];
+  // Confidence, beat by beat: for a chord, how far its template score is above the best other
+  // label's, in units of `confidenceMargin` (negative where smoothing held the chord through a
+  // beat another label fits better); for "N" on a quiet beat, how far below the silence threshold
+  // the beat is, from 0 at the threshold to 1 for silence. A chord's confidence is the mean over its
+  // beats by length, clamped to 0–1.
+  const threshold = silence * loud;
+  const beatConfidence = (s: number, k: number) => {
+    const energy = energies[s] ?? 0;
+    if (k === NO_CHORD && !(energy > threshold)) return threshold > 0 ? 1 - energy / threshold : 1;
+    return labelMargin(emissions[s] ?? new Float64Array(LABELS), k) / confidenceMargin;
+  };
+  const out: { start: number; end: number; label: number; margin: number }[] = [];
   path.forEach((k, s) => {
     const start = bounds[s] ?? 0;
     const end = bounds[s + 1] ?? duration;
+    const margin = (end - start) * beatConfidence(s, k);
     const last = out.at(-1);
-    if (last && last.label === k) last.end = end;
-    else out.push({ start, end, label: k });
+    if (last && last.label === k) {
+      last.end = end;
+      last.margin += margin;
+    } else out.push({ start, end, label: k, margin });
   });
-  return out.map(({ start, end, label: k }) => ({ start, end, chord: chordOfIndex(k) }));
+  return out.map(({ start, end, label: k, margin }) => ({
+    start,
+    end,
+    chord: chordOfIndex(k),
+    confidence: clamp01(margin / (end - start)),
+  }));
+}
+
+/** How far `label`'s score is above the best other label's; negative when another scores higher. */
+function labelMargin(scores: Float64Array, label: number): number {
+  let rival = -Infinity;
+  for (let k = 0; k < scores.length; k++) if (k !== label) rival = Math.max(rival, scores[k] ?? 0);
+  return (scores[label] ?? 0) - rival;
+}
+
+function clamp01(x: number): number {
+  return Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0;
 }

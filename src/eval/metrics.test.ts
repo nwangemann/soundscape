@@ -7,6 +7,7 @@ import {
   majMin,
   majorOrMinor,
   overlay,
+  poolBins,
   scoreChords,
   scoreKeys,
   scorePiece,
@@ -103,6 +104,20 @@ describe('scoreKeys', () => {
   });
 });
 
+describe('scoreKeys by confidence', () => {
+  it("bins exact-key time by the estimate's confidence", () => {
+    const truth = truthOf([{ key: 'C major', chords: 'I IV V I' }]);
+    const end = truth.keys.at(-1)?.end ?? 0;
+    const score = scoreKeys(truth, [
+      { start: 0, end: end / 2, tonic: 0, mode: 'major', confidence: 0.8 },
+      { start: end / 2, end, tonic: 7, mode: 'major', confidence: 0.3 },
+    ]);
+    expect(score.byConfidence?.[3]?.correct).toBeCloseTo(score.byConfidence?.[3]?.seconds ?? -1, 9);
+    expect(score.byConfidence?.[1]?.correct).toBe(0);
+    expect(score.byConfidence?.[1]?.seconds).toBeGreaterThan(0);
+  });
+});
+
 describe('majMin', () => {
   it('reduces sevenths to their triad and drops other chords', () => {
     expect(majMin({ root: 7, quality: '7' })).toBe('7:maj');
@@ -143,6 +158,35 @@ describe('scoreChords', () => {
     const score = scoreChords(truth, [{ start: 0, end: 10, chord: { root: 0, quality: 'min' } }]);
     expect(score.majMin).toBe(0);
     expect(score.root).toBeCloseTo(4 / 10, 9);
+  });
+
+  it('splits scored time into confidence bins, right and wrong', () => {
+    const score = scoreChords(truth, [
+      { start: 0.5, end: 2.5, chord: { root: 0, quality: 'maj' }, confidence: 0.9 },
+      { start: 2.5, end: 4.5, chord: { root: 2, quality: 'min' }, confidence: 0.1 },
+      { start: 4.5, end: 6.5, chord: { root: 7, quality: 'maj' }, confidence: 0.5 },
+    ]);
+    // vii° (4.5–6.5) is out of vocabulary, so the 0.5 bin stays empty; uncovered time has no bin.
+    expect(score.byConfidence).toEqual([
+      { seconds: 2, correct: 0 },
+      { seconds: 0, correct: 0 },
+      { seconds: 0, correct: 0 },
+      { seconds: 2, correct: 2 },
+    ]);
+    expect(scoreChords(truth, [{ start: 0, end: 10, chord: null }]).byConfidence).toBeUndefined();
+  });
+});
+
+const bin = (seconds: number, correct: number) => ({ seconds, correct });
+
+describe('poolBins', () => {
+  it('adds bins from several pieces', () => {
+    expect(
+      poolBins([
+        [bin(1, 0), bin(2, 1), bin(0, 0), bin(4, 4)],
+        [bin(1, 1), bin(0, 0), bin(3, 2), bin(1, 1)],
+      ]),
+    ).toEqual([bin(2, 1), bin(2, 1), bin(3, 2), bin(5, 5)]);
   });
 });
 

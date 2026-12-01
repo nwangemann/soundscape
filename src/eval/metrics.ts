@@ -100,19 +100,68 @@ export interface KeyScore {
   /** Share of time in the right key, a fifth either way, or the relative key. */
   readonly close: number;
   readonly relations: Readonly<Partial<Record<KeyRelation, number>>>;
+  /** Exact-key accuracy by the estimate's confidence; absent when the estimates carry none. */
+  readonly byConfidence?: readonly ConfidenceBin[];
 }
 
 function simple(k: { tonic: number; mode: Mode }): SimpleKey {
   return { tonic: k.tonic, mode: majorOrMinor(k.mode) };
 }
 
+// ---------- Confidence ----------
+
+/** Upper edges of the confidence bins: [0, 0.25), [0.25, 0.5), [0.5, 0.75), [0.75, 1]. */
+export const CONFIDENCE_EDGES = [0.25, 0.5, 0.75, 1] as const;
+
+/** Scored seconds whose estimate had a confidence in one bin, and how many of them were right. */
+export interface ConfidenceBin {
+  readonly seconds: number;
+  readonly correct: number;
+}
+
+function emptyBins(): { seconds: number; correct: number }[] {
+  return CONFIDENCE_EDGES.map(() => ({ seconds: 0, correct: 0 }));
+}
+
+function addToBin(
+  bins: { seconds: number; correct: number }[],
+  confidence: number,
+  length: number,
+  right: boolean,
+): void {
+  const index = CONFIDENCE_EDGES.findIndex((edge) => confidence < edge);
+  const bin = bins[index === -1 ? bins.length - 1 : index];
+  if (!bin) return;
+  bin.seconds += length;
+  if (right) bin.correct += length;
+}
+
+/** Add up bins from several pieces. */
+export function poolBins(lists: readonly (readonly ConfidenceBin[])[]): ConfidenceBin[] {
+  const out = emptyBins();
+  for (const list of lists) {
+    list.forEach((bin, i) => {
+      const total = out[i];
+      if (!total) return;
+      total.seconds += bin.seconds;
+      total.correct += bin.correct;
+    });
+  }
+  return out;
+}
+
 /** Score estimated keys against the reference, second by second, in major/minor terms. */
 export function scoreKeys(truth: GroundTruth, estimates: readonly KeyEstimate[]): KeyScore {
   const reference = truth.keys.map((k) => ({ start: k.start, end: k.end, value: simple(k) }));
-  const estimated = estimates.map((k) => ({ start: k.start, end: k.end, value: simple(k) }));
+  const estimated = estimates.map((k) => ({
+    start: k.start,
+    end: k.end,
+    value: { ...simple(k), confidence: k.confidence },
+  }));
   const from = truth.keys[0]?.start ?? 0;
   const to = truth.keys.at(-1)?.end ?? 0;
 
+  const bins = emptyBins();
   const relations: Partial<Record<KeyRelation, number>> = {};
   let seconds = 0;
   overlay(reference, estimated, from, to, (length, ref, est) => {
@@ -120,6 +169,7 @@ export function scoreKeys(truth: GroundTruth, estimates: readonly KeyEstimate[])
     const relation = keyRelation(ref, est);
     relations[relation] = (relations[relation] ?? 0) + length;
     seconds += length;
+    if (est?.confidence !== undefined) addToBin(bins, est.confidence, length, relation === 'exact');
   });
   const share = (pick: (r: KeyRelation) => number) =>
     seconds === 0
@@ -132,6 +182,7 @@ export function scoreKeys(truth: GroundTruth, estimates: readonly KeyEstimate[])
     exact: share((r) => (r === 'exact' ? 1 : 0)),
     close: share((r) => (CLOSE.has(r) ? 1 : 0)),
     relations,
+    ...(estimates.some((k) => k.confidence !== undefined) && { byConfidence: bins }),
   };
 }
 
@@ -166,6 +217,8 @@ export interface ChordScore {
   readonly root: number;
   /** Seconds where the reference is outside the vocabulary and so not scored for majMin. */
   readonly excluded: number;
+  /** MajMin accuracy by the estimate's confidence; absent when the estimates carry none. */
+  readonly byConfidence?: readonly ConfidenceBin[];
 }
 
 /** Reference chords as spans over the whole file, with "N" before, between gaps and after. */
@@ -183,14 +236,15 @@ function referenceChords(truth: GroundTruth): Span<Chord | null>[] {
 
 /** Score estimated chords over the whole file; time the estimate leaves uncovered counts as "N". */
 export function scoreChords(truth: GroundTruth, estimates: readonly ChordEstimate[]): ChordScore {
-  const estimated = estimates.map((c) => ({ start: c.start, end: c.end, value: c.chord }));
+  const estimated = estimates.map((c) => ({ start: c.start, end: c.end, value: c }));
+  const bins = emptyBins();
   let seconds = 0;
   let correct = 0;
   let rootCorrect = 0;
   let excluded = 0;
   overlay(referenceChords(truth), estimated, 0, truth.duration, (length, ref, est) => {
     const reference = ref ?? null;
-    const estimate = est ?? null;
+    const estimate = est?.chord ?? null;
     if (reference === null ? estimate === null : reference.root === estimate?.root) {
       rootCorrect += length;
     }
@@ -200,13 +254,16 @@ export function scoreChords(truth: GroundTruth, estimates: readonly ChordEstimat
       return;
     }
     seconds += length;
-    if (majMin(estimate) === wanted) correct += length;
+    const right = majMin(estimate) === wanted;
+    if (right) correct += length;
+    if (est?.confidence !== undefined) addToBin(bins, est.confidence, length, right);
   });
   return {
     seconds,
     majMin: seconds === 0 ? 0 : correct / seconds,
     root: truth.duration === 0 ? 0 : rootCorrect / truth.duration,
     excluded,
+    ...(estimates.some((c) => c.confidence !== undefined) && { byConfidence: bins }),
   };
 }
 
@@ -375,8 +432,18 @@ export function scorePiece(truth: GroundTruth, analysis: Analysis): PieceScore {
 
 export interface Summary {
   readonly pieces: number;
-  readonly key?: { readonly mirex: number; readonly exact: number; readonly close: number };
-  readonly chords?: { readonly majMin: number; readonly root: number };
+  readonly key?: {
+    readonly mirex: number;
+    readonly exact: number;
+    readonly close: number;
+    /** Pooled over the pieces whose estimates carry confidence. */
+    readonly byConfidence?: readonly ConfidenceBin[];
+  };
+  readonly chords?: {
+    readonly majMin: number;
+    readonly root: number;
+    readonly byConfidence?: readonly ConfidenceBin[];
+  };
   readonly numerals?: { readonly accuracy: number };
   readonly cadences?: {
     readonly precision: number;
@@ -415,6 +482,12 @@ function pooledCadences(scores: readonly CadenceScore[]) {
   return { precision, recall, fMeasure, reference };
 }
 
+/** Confidence bins pooled over the scores that have them; nothing when none do. */
+function pooled(scores: readonly { byConfidence?: readonly ConfidenceBin[] }[]) {
+  const lists = scores.flatMap((s) => (s.byConfidence ? [s.byConfidence] : []));
+  return lists.length > 0 ? { byConfidence: poolBins(lists) } : {};
+}
+
 /**
  * Combine piece scores. Key and chord shares are weighted by duration, as MIREX does; tempo shares
  * are per piece; cadences are pooled. Key, chords, numerals and cadences are summarised only if every piece has them; tempo and beats over
@@ -451,6 +524,7 @@ export function summarize(scores: readonly PieceScore[]): Summary {
           (k) => k.seconds,
           (k) => k.close,
         ),
+        ...pooled(keys),
       },
     }),
     ...(chords && {
@@ -465,6 +539,7 @@ export function summarize(scores: readonly PieceScore[]): Summary {
           (c) => c.seconds + c.excluded,
           (c) => c.root,
         ),
+        ...pooled(chords),
       },
     }),
     ...(numerals && {
