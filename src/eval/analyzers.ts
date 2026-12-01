@@ -22,6 +22,7 @@ export const ANALYZERS = {
     cadences: findCadences(referenceNumerals(truth)),
     tempo: truth.bpm,
     beats: truth.beats,
+    ...(truth.sections && { sections: truth.sections }),
   }),
 
   /** Always C major, a C chord and 120 BPM: the floor any detector has to beat. */

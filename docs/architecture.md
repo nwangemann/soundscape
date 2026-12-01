@@ -134,11 +134,11 @@ On the synthetic set numerals score 91.7% and cadences F 97.5%. The loss is almo
 
 ## Test set
 
-`npm run testset` renders 16 pieces into `testset/` (git-ignored, about 27 MB, 10 s): for each piece a mono 16-bit WAV at 22 050 Hz and a JSON file with the exact answers.
+`npm run testset` renders 19 pieces into `testset/` (git-ignored, about 35 MB, 14 s): for each piece a mono 16-bit WAV at 22 050 Hz and a JSON file with the exact answers.
 
-- **Pieces** (`src/testset/pieces.ts`): cadences in major and minor, secondary dominants, pop loops (including a borrowed iv and chords every half bar), dorian, mixolydian and phrygian vamps, a pivot-chord modulation and a whole-step lift. 76–132 BPM, 4/4 and 3/4, 24–56 s each.
-- **Format**: a piece lists sections, each a key and a line of Roman numerals with optional lengths in beats (`"I vi ii:2 V7:2"`, default one bar).
-- **Ground truth** (`score.ts`): key segments, chords with start and end times, Harte label and the numeral as written, every beat and downbeat, tempo and metre. Pieces of held chords without drums are marked as having no audible beat (their only onsets are chord changes once a bar), and tempo and beats are not scored on them: 12 of the 16 pieces are. The music starts after 0.5 s of silence and ends with a 1.5 s tail.
+- **Pieces** (`src/testset/pieces.ts`): cadences in major and minor, secondary dominants, pop loops (including a borrowed iv and chords every half bar), dorian, mixolydian and phrygian vamps, a pivot-chord modulation and a whole-step lift, and three pieces with a form: verse and chorus, AABA, and intro–verse–chorus–bridge. 76–132 BPM, 4/4 and 3/4, 24–86 s each.
+- **Format**: a piece lists sections, each a key and a line of Roman numerals with optional lengths in beats (`"I vi ii:2 V7:2"`, default one bar), and optionally a form label ("verse", "chorus"); sections with the same label are the same music.
+- **Ground truth** (`score.ts`): key segments, chords with start and end times, Harte label and the numeral as written, every beat and downbeat, tempo and metre. Pieces of held chords without drums are marked as having no audible beat (their only onsets are chord changes once a bar), and tempo and beats are not scored on them: 15 of the 19 pieces are. Pieces whose sections carry labels also get `sections` (start, end, label), one per labelled section. The music starts after 0.5 s of silence and ends with a 1.5 s tail.
 - **Arrangement** (`arrange.ts`): the bass plays the root in C2–B2; upper voices take the close-position inversion nearest the previous chord, in G3 upward. Textures are held chords, chords struck on every beat, or eighth-note arpeggios accented as a player would (downbeat, then beats, then off-beats); some pieces add kick, snare and hi-hat. No note starts outside its chord, and only the 80 ms release rings into the next one.
 - **Synth** (`synth.ts`): each note is ten slightly inharmonic, decaying harmonics; drums are shaped noise and a pitch-swept sine. Output is deterministic and peak-normalised.
 - **WAV** (`wav.ts`): writes 16-bit PCM; reads 16-bit PCM and 32-bit float, so the harness can load the set and other WAV files.
@@ -157,10 +157,11 @@ The metrics follow MIREX conventions so scores compare with published results:
 - **Cadences**: matched by type within ±0.25 s, precision and recall pooled over the set.
 - **Tempo**: right if within 4% of the reference (the go/no-go threshold); double, half, triple and third tempo are reported separately as octave errors.
 - **Beats**: F-measure with a ±70 ms window, each reference beat matched at most once.
+- **Sections**: on pieces annotated with a form, boundary F-measure at ±0.5 s and ±3 s over the boundaries between sections (the start and end of the music are not counted), and pairwise label F-measure on 0.1 s frames, which asks whether two moments share a label in both the reference and the estimate, so "A/B" matches "verse/chorus". The core does not report sections yet, so only the oracle scores them.
 - **Speed**: analysis time per minute of audio, projected to a 4-minute song.
 - **Confidence**: when the estimates carry confidence, the share of chord time (MajMin) and key time (exact) that is right in each confidence bin (0–25%, 25–50%, 50–75%, 75–100%), pooled over the set, with each bin's share of the time.
 
-Baseline on the synthetic set (constant analyzer): key exact 15.9%, MajMin 10.0%, numerals 21.9%, cadence F 0%, tempo 12.5%. Current core: key exact 99.2%, MajMin 98.2%, numerals 98.9%, cadence F 98.8%, tempo within 4% 100%, beat F 99.9%.
+Baseline on the synthetic set (constant analyzer, 19 pieces): key exact 20.5%, MajMin 12.5%, numerals 21.0%, cadence F 0%, tempo 20.0%. Current core: key exact 99.5%, MajMin 98.3%, numerals 99.1%, cadence F 99.0%, tempo within 4% 100%, beat F 99.9%. The three form pieces added for sections score like the rest (MajMin 98.6%, every cadence found); the 16 earlier pieces score exactly as before.
 
 ## Real recordings
 

@@ -1,4 +1,4 @@
-import type { Analysis, ChordEstimate, KeyEstimate } from '../core/analysis.ts';
+import type { SectionEstimate, Analysis, ChordEstimate, KeyEstimate } from '../core/analysis.ts';
 import type { Chord } from '../core/chord.ts';
 import {
   findCadences,
@@ -399,6 +399,92 @@ export function scoreBeats(reference: readonly number[], estimate: readonly numb
   return { precision, recall, fMeasure };
 }
 
+// ---------- Sections ----------
+
+/** Boundary tolerances in seconds: a tight one (a beat or so) and the usual loose one. */
+export const SECTION_WINDOWS = [0.5, 3] as const;
+/** Frame step for the pairwise label comparison, in seconds. */
+export const SECTION_FRAME = 0.1;
+
+export interface SectionScore {
+  /** Boundary F-measure at ±0.5 s and at ±3 s, over the boundaries between sections. */
+  readonly boundaryF: readonly [number, number];
+  /**
+   * Pairwise label F-measure: over all pairs of moments in the reference's span, how well "same
+   * label" in the estimate agrees with "same label" in the reference, whatever the labels are called.
+   */
+  readonly pairwiseF: number;
+  /** Reference sections. */
+  readonly reference: number;
+}
+
+const harmonic = (p: number, r: number) => (p + r === 0 ? 0 : (2 * p * r) / (p + r));
+
+/** One-to-one greedy matches of sorted times within `window`. */
+function matches(reference: readonly number[], estimate: readonly number[], window: number) {
+  let hits = 0;
+  let r = 0;
+  for (const time of estimate) {
+    while (r < reference.length && (reference[r] ?? 0) < time - window) r++;
+    if (r < reference.length && Math.abs((reference[r] ?? 0) - time) <= window) {
+      hits++;
+      r++;
+    }
+  }
+  return hits;
+}
+
+const labelAt = (sections: readonly { start: number; end: number; label: string }[], t: number) =>
+  sections.find((s) => s.start <= t && t < s.end)?.label;
+
+/** The starts of every section after the first. */
+const inner = (list: readonly { start: number }[]) => list.slice(1).map((s) => s.start);
+const bump = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1);
+/** Pairs of frames sharing a count's key: n choose 2, summed. */
+const pairs = (map: Map<string, number>) =>
+  [...map.values()].reduce((sum, n) => sum + (n * (n - 1)) / 2, 0);
+
+/**
+ * Score a section analysis against the reference form. Boundaries are the starts of every section
+ * after the first, so the trivial start and end of the music are not counted. Labels are compared
+ * pairwise on 0.1 s frames, so "A/B" matches "verse/chorus" when the same parts repeat.
+ */
+export function scoreSections(
+  reference: readonly { start: number; end: number; label: string }[],
+  estimate: readonly SectionEstimate[],
+): SectionScore {
+  const refBounds = inner(reference);
+  const estBounds = inner(estimate);
+  const boundaryF = SECTION_WINDOWS.map((window) => {
+    const hits = matches(refBounds, estBounds, window);
+    return harmonic(
+      estBounds.length === 0 ? 0 : hits / estBounds.length,
+      refBounds.length === 0 ? 0 : hits / refBounds.length,
+    );
+  }) as unknown as [number, number];
+
+  // Counts of frames by reference label, by estimated label and by both; pairs follow from them.
+  const start = reference[0]?.start ?? 0;
+  const end = reference.at(-1)?.end ?? 0;
+  const byRef = new Map<string, number>();
+  const byEst = new Map<string, number>();
+  const byBoth = new Map<string, number>();
+  for (let t = start + SECTION_FRAME / 2; t < end; t += SECTION_FRAME) {
+    const ref = labelAt(reference, t);
+    if (ref === undefined) continue;
+    const est = labelAt(estimate, t) ?? '\u0000none';
+    bump(byRef, ref);
+    bump(byEst, est);
+    bump(byBoth, `${ref}\u0000${est}`);
+  }
+  const same = pairs(byBoth);
+  const pairwiseF = harmonic(
+    pairs(byEst) === 0 ? 0 : same / pairs(byEst),
+    pairs(byRef) === 0 ? 0 : same / pairs(byRef),
+  );
+  return { boundaryF, pairwiseF, reference: reference.length };
+}
+
 // ---------- One piece ----------
 
 export interface PieceScore {
@@ -408,6 +494,7 @@ export interface PieceScore {
   readonly cadences?: CadenceScore;
   readonly tempo?: TempoScore;
   readonly beats?: BeatScore;
+  readonly sections?: SectionScore;
 }
 
 /**
@@ -425,6 +512,8 @@ export function scorePiece(truth: GroundTruth, analysis: Analysis): PieceScore {
     ...(truth.beatAudible &&
       truth.beats.length > 0 &&
       analysis.beats !== undefined && { beats: scoreBeats(truth.beats, analysis.beats) }),
+    ...(truth.sections &&
+      analysis.sections && { sections: scoreSections(truth.sections, analysis.sections) }),
   };
 }
 
@@ -460,6 +549,12 @@ export interface Summary {
     readonly pieces: number;
   };
   readonly beats?: { readonly fMeasure: number; readonly pieces: number };
+  /** Mean section scores over the pieces annotated with a form. */
+  readonly sections?: {
+    readonly boundaryF: readonly [number, number];
+    readonly pairwiseF: number;
+    readonly pieces: number;
+  };
 }
 
 function weighted<T>(items: T[], weight: (t: T) => number, value: (t: T) => number): number {
@@ -505,6 +600,7 @@ export function summarize(scores: readonly PieceScore[]): Summary {
   const cadences = all((s) => s.cadences);
   const tempos = scores.flatMap((s) => (s.tempo ? [s.tempo] : []));
   const beats = scores.flatMap((s) => (s.beats ? [s.beats] : []));
+  const sections = scores.flatMap((s) => (s.sections ? [s.sections] : []));
   return {
     pieces: scores.length,
     ...(keys && {
@@ -562,6 +658,16 @@ export function summarize(scores: readonly PieceScore[]): Summary {
     }),
     ...(beats.length > 0 && {
       beats: { fMeasure: mean(beats, (b) => b.fMeasure), pieces: beats.length },
+    }),
+    ...(sections.length > 0 && {
+      sections: {
+        boundaryF: [
+          mean(sections, (s) => s.boundaryF[0]),
+          mean(sections, (s) => s.boundaryF[1]),
+        ] as const,
+        pairwiseF: mean(sections, (s) => s.pairwiseF),
+        pieces: sections.length,
+      },
     }),
   };
 }

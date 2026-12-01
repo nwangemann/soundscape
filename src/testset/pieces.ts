@@ -3,7 +3,8 @@ import type { Piece } from './score.ts';
 /**
  * The synthetic test set: progressions with exact answers. It spans common-practice cadences,
  * secondary dominants, pop loops, modal vamps and two modulations, at 76–132 BPM in 4/4 and 3/4,
- * with held, pulsed and arpeggiated textures, some with drums.
+ * with held, pulsed and arpeggiated textures, some with drums. Three pieces have a form (verse and
+ * chorus, AABA, intro to bridge) labelled section by section.
  */
 export const PIECES: readonly Piece[] = [
   {
@@ -170,6 +171,54 @@ export const PIECES: readonly Piece[] = [
     sections: [
       { key: 'E major', chords: 'I V vi IV', repeat: 2 },
       { key: 'F# major', chords: 'I V vi IV', repeat: 2 },
+    ],
+  },
+  {
+    id: 'form-01-c-verse-chorus',
+    title: 'Verse and chorus in C major',
+    style: 'form',
+    bpm: 100,
+    beatsPerBar: 4,
+    texture: 'pulse',
+    drums: true,
+    sections: [
+      { key: 'C major', label: 'verse', chords: 'I vi IV V', repeat: 2 },
+      { key: 'C major', label: 'chorus', chords: 'IV V iii vi ii V I I' },
+      { key: 'C major', label: 'verse', chords: 'I vi IV V', repeat: 2 },
+      { key: 'C major', label: 'chorus', chords: 'IV V iii vi ii V I I' },
+    ],
+  },
+  {
+    id: 'form-02-a-minor-aaba',
+    title: 'AABA song form in A minor',
+    style: 'form',
+    bpm: 92,
+    beatsPerBar: 4,
+    texture: 'arpeggio',
+    drums: false,
+    sections: [
+      { key: 'A minor', label: 'A', chords: 'i iv VII III VI iv V7 i' },
+      { key: 'A minor', label: 'A', chords: 'i iv VII III VI iv V7 i' },
+      { key: 'A minor', label: 'B', chords: 'iv iv i i VI VI V7 V7' },
+      { key: 'A minor', label: 'A', chords: 'i iv VII III VI iv V7 i' },
+    ],
+  },
+  {
+    id: 'form-03-g-intro-to-bridge',
+    title: 'Intro, verses, choruses and a bridge in G major',
+    style: 'form',
+    bpm: 120,
+    beatsPerBar: 4,
+    texture: 'block',
+    drums: true,
+    sections: [
+      { key: 'G major', label: 'intro', chords: 'I IV I IV' },
+      { key: 'G major', label: 'verse', chords: 'I V vi IV' },
+      { key: 'G major', label: 'chorus', chords: 'IV V I vi IV V I I' },
+      { key: 'G major', label: 'verse', chords: 'I V vi IV' },
+      { key: 'G major', label: 'chorus', chords: 'IV V I vi IV V I I' },
+      { key: 'G major', label: 'bridge', chords: 'vi iii ii V' },
+      { key: 'G major', label: 'chorus', chords: 'IV V I vi IV V I I' },
     ],
   },
 ];

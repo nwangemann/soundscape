@@ -17,6 +17,7 @@ import {
   referenceNumerals,
   scoreTempo,
   summarize,
+  scoreSections,
 } from './metrics';
 
 const truthOf = (sections: Piece['sections'], bpm = 120): GroundTruth =>
@@ -280,5 +281,48 @@ describe('numerals and cadences', () => {
     expect(
       scoreCadences(truth, [{ time: at + 0.5, type: 'authentic', from: 'V', to: 'I' }]).hits,
     ).toBe(0);
+  });
+});
+
+describe('scoreSections', () => {
+  const form = [
+    { start: 0, end: 10, label: 'verse' },
+    { start: 10, end: 20, label: 'chorus' },
+    { start: 20, end: 30, label: 'verse' },
+    { start: 30, end: 40, label: 'chorus' },
+  ];
+
+  it('scores the reference itself, under other names, as perfect', () => {
+    const renamed = form.map((s) => ({ ...s, label: s.label === 'verse' ? 'A' : 'B' }));
+    expect(scoreSections(form, renamed)).toEqual({ boundaryF: [1, 1], pairwiseF: 1, reference: 4 });
+  });
+
+  it('counts boundaries within each window, not the start of the music', () => {
+    const late = form.map((s, i) => ({ ...s, start: i === 0 ? 0 : s.start + 1 }));
+    const score = scoreSections(form, late);
+    expect(score.boundaryF).toEqual([0, 1]);
+  });
+
+  it('gives no pairwise credit to one section over everything', () => {
+    const one = [{ start: 0, end: 40, label: 'A' }];
+    const score = scoreSections(form, one);
+    expect(score.boundaryF).toEqual([0, 0]);
+    // Every pair is "same" in the estimate; a third of them are in the reference.
+    expect(score.pairwiseF).toBeGreaterThan(0.6);
+    expect(score.pairwiseF).toBeLessThan(0.7);
+  });
+
+  it('is scored by the oracle on a form piece and skipped elsewhere', () => {
+    const withForm = PIECES.find((p) => p.style === 'form');
+    const without = PIECES.find((p) => p.style === 'pop');
+    if (!withForm || !without) throw new Error('missing pieces');
+    const audio = { samples: new Float32Array(1), sampleRate: 1 };
+    const truth = expandPiece(withForm);
+    expect(scorePiece(truth, ANALYZERS.oracle(audio, truth)).sections).toMatchObject({
+      boundaryF: [1, 1],
+      pairwiseF: 1,
+    });
+    const plain = expandPiece(without);
+    expect(scorePiece(plain, ANALYZERS.oracle(audio, plain)).sections).toBeUndefined();
   });
 });

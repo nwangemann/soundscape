@@ -98,6 +98,7 @@ const header = [
   padLeft('bpm', 7),
   padLeft('err', 7),
   padLeft('beatF', 7),
+  padLeft('sec3', 7),
   padLeft('time', 7),
 ].join('  ');
 console.log(`Analyzer: ${name}   Test set: ${values.set}/ (${rows.length} pieces)\n`);
@@ -116,6 +117,7 @@ for (const { id, score, analysisSeconds } of rows) {
       padLeft(score.tempo ? score.tempo.estimate.toFixed(1) : '—', 7),
       padLeft(score.tempo ? percent(score.tempo.error) : '—', 7),
       padLeft(percent(score.beats?.fMeasure), 7),
+      padLeft(percent(score.sections?.boundaryF[1]), 7),
       padLeft(`${analysisSeconds.toFixed(2)}s`, 7),
     ].join('  '),
   );
@@ -128,6 +130,11 @@ const describe = (summary: Summary) =>
     `numerals ${percent(summary.numerals?.accuracy)}, cadence F ${percent(summary.cadences?.fMeasure)} (P ${percent(summary.cadences?.precision)}, R ${percent(summary.cadences?.recall)}, ${summary.cadences?.reference ?? 0} cadences)`,
     `tempo within ${TEMPO_TOLERANCE * 100}% ${percent(summary.tempo?.correct)} (any octave ${percent(summary.tempo?.correctAnyOctave)}), mean error ${percent(summary.tempo?.meanError)} over ${summary.tempo?.pieces ?? 0} pieces with an audible beat`,
     `beat F ${percent(summary.beats?.fMeasure)}`,
+    ...(summary.sections
+      ? [
+          `sections: boundary F ${percent(summary.sections.boundaryF[0])} at ±0.5 s, ${percent(summary.sections.boundaryF[1])} at ±3 s, pairwise label F ${percent(summary.sections.pairwiseF)} over ${summary.sections.pieces} pieces with a form`,
+        ]
+      : []),
   ].join(' · ');
 
 /** "0–25%: 41.0% right over 12% of the time · …", or undefined when nothing carries confidence. */

@@ -32,6 +32,14 @@ export interface KeyEstimate {
   readonly userSet?: true;
 }
 
+/** One part of the form: a stretch with a label shared by the parts that repeat the same music. */
+export interface SectionEstimate {
+  readonly start: number;
+  readonly end: number;
+  /** "A", "B"… in order of first appearance, or a name such as "chorus". */
+  readonly label: string;
+}
+
 /** A stretch of audio holding one chord; `chord: null` means no chord ("N"). */
 export interface ChordEstimate {
   readonly start: number;
@@ -60,6 +68,8 @@ export interface Analysis {
   readonly tempo?: number;
   /** Beat times in seconds. */
   readonly beats?: readonly number[];
+  /** The form: sections in time order, labelled so repeats share a label. */
+  readonly sections?: readonly SectionEstimate[];
 }
 
 /** Mono audio at its sample rate. */

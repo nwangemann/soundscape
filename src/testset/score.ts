@@ -2,15 +2,26 @@ import { chordLabel, type ChordQuality } from '../core/chord.ts';
 import { parseKey, type Mode } from '../core/mode.ts';
 import { parseRoman } from '../core/roman.ts';
 
-export type Style = 'common-practice' | 'secondary-dominants' | 'pop' | 'modal' | 'modulation';
+export type Style =
+  | 'common-practice'
+  | 'secondary-dominants'
+  | 'pop'
+  | 'modal'
+  | 'modulation'
+  | 'form';
 
 /** How the chords are played: held, re-struck on every beat, or broken into eighth notes. */
 export type Texture = 'block' | 'pulse' | 'arpeggio';
 
-/** A run of chords in one key. */
+/** A run of chords in one key, optionally one part of the piece's form. */
 export interface Section {
   /** Key as written, e.g. "Bb major" or "D dorian". */
   readonly key: string;
+  /**
+   * The part of the form this run is ("verse", "chorus"…). Runs with the same label are the same
+   * music. A piece whose runs carry labels gets timed sections in its ground truth.
+   */
+  readonly label?: string;
   /** Space-separated Roman numerals, each optionally ":beats" (default one bar), e.g. "I vi ii:2 V7:2". */
   readonly chords: string;
   readonly repeat?: number;
@@ -35,6 +46,13 @@ export interface TimedKey {
   readonly name: string;
   readonly tonic: number;
   readonly mode: Mode;
+}
+
+/** One part of the form, e.g. the first verse. */
+export interface TimedSection {
+  readonly start: number;
+  readonly end: number;
+  readonly label: string;
 }
 
 export interface TimedChord {
@@ -71,6 +89,8 @@ export interface GroundTruth {
   readonly downbeats: readonly number[];
   readonly keys: readonly TimedKey[];
   readonly chords: readonly TimedChord[];
+  /** The form, for pieces annotated with it; absent otherwise. */
+  readonly sections?: readonly TimedSection[];
 }
 
 /** Silence before the first chord, so detectors cannot assume the music starts at zero. */
@@ -83,6 +103,7 @@ export function expandPiece(piece: Piece): GroundTruth {
   const beatSeconds = 60 / piece.bpm;
   const keys: TimedKey[] = [];
   const chords: TimedChord[] = [];
+  const sections: TimedSection[] = [];
   let beat = 0;
 
   for (const section of piece.sections) {
@@ -108,6 +129,7 @@ export function expandPiece(piece: Piece): GroundTruth {
       }
     }
     const end = LEAD_IN_SECONDS + beat * beatSeconds;
+    if (section.label !== undefined) sections.push({ start: sectionStart, end, label: section.label });
     const previous = keys.at(-1);
     if (previous && previous.tonic === key.tonic && previous.mode === key.mode) {
       keys[keys.length - 1] = { ...previous, end };
@@ -129,5 +151,6 @@ export function expandPiece(piece: Piece): GroundTruth {
     downbeats: beats.filter((_, i) => i % piece.beatsPerBar === 0),
     keys,
     chords,
+    ...(sections.length > 0 && { sections }),
   };
 }
