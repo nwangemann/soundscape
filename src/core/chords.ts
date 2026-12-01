@@ -104,7 +104,7 @@ export function segmentBoundaries(beats: readonly number[], duration: number): n
 }
 
 /** Mean chroma of the frames whose centres fall in [start, end); the nearest frame if none do. */
-function segmentChroma(chromagram: Chromagram, start: number, end: number): Float64Array {
+export function segmentChroma(chromagram: Chromagram, start: number, end: number): Float64Array {
   const { frames, hop, offset } = chromagram;
   const first = Math.max(0, Math.ceil((start - offset) / hop));
   const last = Math.min(frames.length, Math.ceil((end - offset) / hop));

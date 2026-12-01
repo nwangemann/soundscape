@@ -11,7 +11,7 @@
 
 ## Core modules
 
-- `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. Detectors are added to it one at a time; so far it reports the key, the chords with their Roman numerals and cadences, the tempo and the beat times. An optional `onProgress` callback is called after each of its six stages (chroma, onsets, beats, chords, keys, harmony), with the share of stages done.
+- `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, sections, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. It reports the key, the chords with their Roman numerals and cadences, the tempo and the beat times, and the sections of the form. An optional `onProgress` callback is called after each of its seven stages (chroma, onsets, beats, chords, keys, harmony, sections), with the share of stages done.
 - `mono.ts`: mixes decoded channels to mono by averaging them.
 - `dsp.ts`: downsampling to 11–12 kHz (windowed-sinc low-pass, then every 2nd, 3rd or 4th sample), a Hann window and a radix-2 FFT.
 - `chroma.ts`: the chromagram. 0.34 s Hann frames every 85 ms; each note from C2 to B6 sums the FFT bins within half a semitone of it, and its amplitude (square root of its energy) is added to its pitch class.
@@ -20,6 +20,7 @@
 - `beat.ts`: tempo and beat tracking, described below.
 - `chords.ts`: chord detection, described below.
 - `harmony.ts`: Roman numerals, harmonic function and cadences from the detected keys and chords, described below.
+- `sections.ts`: section detection (the form), described below.
 - `explain.ts`: plain-language explanations of an analysis from templates and rules. See [Explanations](#explanations).
 - `spelling.ts`: note and chord names: `noteName`, `chordName` (lead-sheet names), `usesFlats` (keys written with flats), `degreeName` and `spellAbove` (notes spelled by scale degree, so the b6 of C is Ab), `numeralFlats` (a chord whose numeral has a flat is named with flats).
 - `confidence.ts`: the low (0.25) and high (0.5) confidence thresholds shared by the explanations and the interface, and `isLowConfidence`.
@@ -124,6 +125,18 @@ On the synthetic set, tempo is within 4% on all 12 pieces with an audible beat, 
 
 The detector reports major and minor triads only. On the synthetic set it scores MajMin 98.2% and root 96.4%. The misses are fractions of a beat at chord changes and at the edges of the music, plus the leading-tone chords of the G minor piece: vii°7 and ii° match the dominant-seventh variant of D and F, a fifth or third away. Fixed 0.5 s segments instead of beats score 93.4%. A higher switch cost holds chords past their changes (81.8% at 1). The clean synthetic chords leave smoothing nothing to fix, so its value was set on real recordings. Analysis of a 4-minute 44.1 kHz song (key, chords, tempo and beats) takes about 1.6 s in Node.
 
+## Section detection
+
+`findSections` finds the form from the same beat-synchronous chroma as chord detection, after Serrà et al.'s structure features ([ADR 0018](adr/0018-section-detection.md)):
+
+1. Self-similarity of the beats' unit chroma, averaged along the diagonals over 8 beats centred on each entry, so a repeated passage stands out as a stripe.
+2. Recurrence: beats that are each other's nearest neighbours (each keeps its 3% most similar beats).
+3. Structure features: each beat's recurrences as a row over lags, blurred over 2 beats. A beat is described by where its music comes back, which changes at each section edge, including between a section and its own repeat.
+4. Boundaries where checkerboard novelty (16 beats a side) on the structure features reaches 0.1, at least 16 beats apart and from the ends, each moved by up to 2 beats to the strongest nearby chord change.
+5. Labels by repetition: a section takes the label of the earlier section whose beats it recurs with most, when at least 45% of them do; otherwise a new letter. Labels run "A", "B"… in order of first appearance.
+
+On the three synthetic form pieces it scores boundary F 41.3% at ±0.5 s and 95.2% at ±3 s, and pairwise label F 91.8%. Boundaries land within a bar or two; where neighbouring sections share their edge chords, a beat or two late. A strict ABAB whose A does not repeat inside itself reads as one passage played twice. It adds about 0.1 s to a 4-minute song.
+
 ## Roman numerals and cadences
 
 1. Read each chord in the detected key that holds its midpoint. Numerals are relative to that major or minor key: F in G mixolydian (read as G major) is "bVII". In minor, the major V counts as diatonic. Chromatic roots are flats in major (bIII, bVI, bVII, #IV) and sharps in minor (#III, #VI, bII).
@@ -157,17 +170,17 @@ The metrics follow MIREX conventions so scores compare with published results:
 - **Cadences**: matched by type within ±0.25 s, precision and recall pooled over the set.
 - **Tempo**: right if within 4% of the reference (the go/no-go threshold); double, half, triple and third tempo are reported separately as octave errors.
 - **Beats**: F-measure with a ±70 ms window, each reference beat matched at most once.
-- **Sections**: on pieces annotated with a form, boundary F-measure at ±0.5 s and ±3 s over the boundaries between sections (the start and end of the music are not counted), and pairwise label F-measure on 0.1 s frames, which asks whether two moments share a label in both the reference and the estimate, so "A/B" matches "verse/chorus". The core does not report sections yet, so only the oracle scores them.
+- **Sections**: on pieces annotated with a form, boundary F-measure at ±0.5 s and ±3 s over the boundaries between sections (the start and end of the music are not counted), and pairwise label F-measure on 0.1 s frames, which asks whether two moments share a label in both the reference and the estimate, so "A/B" matches "verse/chorus".
 - **Speed**: analysis time per minute of audio, projected to a 4-minute song.
 - **Confidence**: when the estimates carry confidence, the share of chord time (MajMin) and key time (exact) that is right in each confidence bin (0–25%, 25–50%, 50–75%, 75–100%), pooled over the set, with each bin's share of the time.
 
-Baseline on the synthetic set (constant analyzer, 19 pieces): key exact 20.5%, MajMin 12.5%, numerals 21.0%, cadence F 0%, tempo 20.0%. Current core: key exact 99.5%, MajMin 98.3%, numerals 99.1%, cadence F 99.0%, tempo within 4% 100%, beat F 99.9%. The three form pieces added for sections score like the rest (MajMin 98.6%, every cadence found); the 16 earlier pieces score exactly as before.
+Baseline on the synthetic set (constant analyzer, 19 pieces): key exact 20.5%, MajMin 12.5%, numerals 21.0%, cadence F 0%, tempo 20.0%. Current core: key exact 99.5%, MajMin 98.3%, numerals 99.1%, cadence F 99.0%, tempo within 4% 100%, beat F 99.9%; sections on the three form pieces: boundary F 41.3% at ±0.5 s and 95.2% at ±3 s, pairwise label F 91.8%. The three form pieces added for sections score like the rest (MajMin 98.6%, every cadence found); the 16 earlier pieces score exactly as before.
 
 ## Real recordings
 
 `npm run eval -- --set realset/guitarset` scores the 180 accompaniment takes of GuitarSet: solo acoustic guitar, 91 minutes, five styles, with labels made by people (see [data sources](data-sources.md)). Run `npm run import:guitarset` once after unzipping it. Chords are scored against the lead sheet the player was given.
 
-Current core on it: key exact 77.5%, close 90.3% (58.2% and 88.1% before the chord-aware step); MajMin 72.8% (rock and singer-songwriter about 86%, bossa nova 68.7%, jazz 60.3%, funk 55.8%); root 77.6%; numerals 63.2%; cadence F 47.6%; tempo within 4% on 79.4% (62.2% before the metrical comb), with most remaining misses at three halves of the tempo on slow triplet-feel songs or at half tempo on fast jazz; beat F 62.5%; 1.6 s per 4-minute song. Key, chords and speed meet the gate here. Tempo is right on steady duple grooves (bossa nova 100%, funk and rock 92%) and weak on triplet-feel songs (53%). [ADR 0007](adr/0007-first-real-recordings-guitarset.md) breaks the errors down.
+Current core on it: key exact 77.5%, close 90.3% (58.2% and 88.1% before the chord-aware step); MajMin 72.8% (rock and singer-songwriter about 86%, bossa nova 68.7%, jazz 60.3%, funk 55.8%); root 77.6%; numerals 63.2%; cadence F 47.6%; tempo within 4% on 79.4% (62.2% before the metrical comb), with most remaining misses at three halves of the tempo on slow triplet-feel songs or at half tempo on fast jazz; beat F 62.5%; 1.7 s per 4-minute song. GuitarSet has no form annotations, so sections are not scored on it. Key, chords and speed meet the gate here. Tempo is right on steady duple grooves (bossa nova 100%, funk and rock 92%) and weak on triplet-feel songs (53%). [ADR 0007](adr/0007-first-real-recordings-guitarset.md) breaks the errors down.
 
 `npm run eval -- --set realset/fma` scores five full-band mixes from the Free Music Archive (indie rock, Americana, jazz-soul, funk, chiptune; 19 minutes). Their labels are written by ear in `labels/fma/<track>.json`: key changes and chord changes as start times with Harte chord labels, a BPM, and optionally tapped beats. Each key or chord lasts until the next one starts. Tracks without a key and chords yet are skipped; tempo is scored only with a BPM, and beats only with tapped beats. `labels/fma/tracks.json` lists each track's page, file and licence. The labels are still to be written, so there are no accuracy scores on this set yet. Analysis takes 1.6–1.8 s per 4 minutes of these mixes. [ADR 0011](adr/0011-m0-gate-verdict.md) records the gate verdict that follows from both sets.
 

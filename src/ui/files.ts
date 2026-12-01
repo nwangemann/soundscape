@@ -76,6 +76,7 @@ const STEP_LABELS: Record<'decoding' | AnalysisStage, string> = {
   chords: 'Detecting chords',
   keys: 'Detecting the key',
   harmony: 'Reading the harmony',
+  sections: 'Finding the sections',
 };
 
 /**

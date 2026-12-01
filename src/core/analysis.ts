@@ -10,6 +10,7 @@ import {
 import { estimateTempo, tempoFromBeats, trackBeats } from './beat.ts';
 import { refineKeysWithChords, trackKeys } from './key.ts';
 import { onsetEnvelope } from './onset.ts';
+import { findSections } from './sections.ts';
 import type { Mode } from './mode.ts';
 
 /** A stretch of audio in one key. A single global key is one segment covering the whole file. */
@@ -79,7 +80,15 @@ export interface Audio {
 }
 
 /** The steps of `analyze()`, in the order they run. */
-export const ANALYSIS_STAGES = ['chroma', 'onsets', 'beats', 'chords', 'keys', 'harmony'] as const;
+export const ANALYSIS_STAGES = [
+  'chroma',
+  'onsets',
+  'beats',
+  'chords',
+  'keys',
+  'harmony',
+  'sections',
+] as const;
 export type AnalysisStage = (typeof ANALYSIS_STAGES)[number];
 
 /** Reported after each stage of `analyze()` ends; `fraction` is the share of stages done, 0–1. */
@@ -92,7 +101,7 @@ export interface AnalyzeOptions {
   readonly onProgress?: (progress: AnalysisProgress) => void;
 }
 
-/** Analyse a recording. Detectors are added here one by one: so far key, chords with Roman numerals and cadences, tempo and beats. */
+/** Analyse a recording: key, chords with Roman numerals and cadences, tempo and beats, and the form. */
 export function analyze(audio: Audio, options: AnalyzeOptions = {}): Analysis {
   const report = (stage: AnalysisStage) =>
     options.onProgress?.({
@@ -114,11 +123,14 @@ export function analyze(audio: Audio, options: AnalyzeOptions = {}): Analysis {
   const numerals = labelNumerals(chords, keys);
   const cadences = findCadences(numerals);
   report('harmony');
+  const sections = findSections(chroma, beats);
+  report('sections');
   return {
     keys,
     chords,
     numerals,
     cadences,
+    sections,
     ...(tempo !== undefined && { tempo, beats }),
   };
 }

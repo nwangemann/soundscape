@@ -61,7 +61,8 @@ describe('stageLabel', () => {
     expect(stageLabel('mono')).toBe('Measuring pitch content');
     expect(stageLabel('chroma')).toBe('Finding note onsets');
     expect(stageLabel('keys')).toBe('Reading the harmony');
-    expect(stageLabel('harmony')).toBe('Finishing');
+    expect(stageLabel('harmony')).toBe('Finding the sections');
+    expect(stageLabel('sections')).toBe('Finishing');
   });
 });
 
