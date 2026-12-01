@@ -41,6 +41,12 @@ describe('summarizeKeys', () => {
     expect(summarizeKeys([key(0, 30, 2, 'dorian')])).toEqual({ name: 'D dorian' });
   });
 
+  it('spells flat keys with flats, as the chords and explanations do', () => {
+    expect(summarizeKeys([key(0, 30, 10, 'major')])).toEqual({ name: 'Bb major' });
+    expect(summarizeKeys([key(0, 30, 6, 'major')])).toEqual({ name: 'Gb major' });
+    expect(summarizeKeys([key(0, 30, 6, 'minor')])).toEqual({ name: 'F# minor' });
+  });
+
   it('notes the other keys in the order they appear, once each', () => {
     const keys = [
       key(0, 30, 7, 'major'),

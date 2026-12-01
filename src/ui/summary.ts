@@ -1,6 +1,6 @@
 // Words for the results header. No React and no DOM types, so the wording is unit-tested in Node.
 import type { KeyEstimate } from '@/core/analysis.ts';
-import { keyName } from '@/core/mode.ts';
+import { keyLabel } from '@/core/explain.ts';
 import { confidenceLevel, UNSURE_KEY_HINT, type ConfidenceLevel } from './confidence.ts';
 
 /** The key segment that covers the most time; the first one wins a tie. */
@@ -19,7 +19,7 @@ function list(items: readonly string[]): string {
 
 /** How the header names the key and any change of key. */
 export interface KeySummary {
-  /** The main key, e.g. "A minor", or "Unknown" when no key was found. */
+  /** The main key, spelled as it is written (e.g. "A minor", "Bb major"), or "Unknown" when no key was found. */
   readonly name: string;
   /** "modulates to D major", naming the other keys in the order they first appear; absent when the piece stays in one key. */
   readonly note?: string;
@@ -32,8 +32,10 @@ export interface KeySummary {
 export function summarizeKeys(keys: readonly KeyEstimate[] | undefined): KeySummary {
   const main = mainKey(keys);
   if (!main || !keys) return { name: 'Unknown' };
-  const name = keyName(main);
-  const others = [...new Set(keys.map(keyName))].filter((other) => other !== name);
+  const name = keyLabel(main.tonic, main.mode);
+  const others = [...new Set(keys.map((key) => keyLabel(key.tonic, key.mode)))].filter(
+    (other) => other !== name,
+  );
   const confidence = confidenceLevel(main.confidence);
   return {
     name,

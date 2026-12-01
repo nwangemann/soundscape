@@ -1,11 +1,14 @@
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { firstFile } from './files.ts';
+import { SAMPLE } from './sample.ts';
 
 interface UploadProps {
   /** Called with the first file the person drops or picks. */
   readonly onFile: (file: File) => void;
   /** While true, new files are refused (an analysis is running). */
   readonly busy: boolean;
+  /** Called when the person asks to try the bundled sample recording. */
+  readonly onSample: () => void;
   /** Shown inside the drop area, under the prompt: progress, errors, the result. */
   readonly children?: ReactNode;
 }
@@ -15,7 +18,7 @@ interface UploadProps {
  * browser opening it and leaving the app. The box is a label for a file input, so it also opens
  * the file picker and works from the keyboard.
  */
-export function Upload({ onFile, busy, children }: UploadProps) {
+export function Upload({ onFile, busy, onSample, children }: UploadProps) {
   // dragenter and dragleave fire for every child the pointer crosses; count them to know when
   // the drag has really left the page.
   const depth = useRef(0);
@@ -76,6 +79,21 @@ export function Upload({ onFile, busy, children }: UploadProps) {
         </span>
         <span className="dropzone-hint">WAV, MP3, M4A, FLAC or OGG</span>
       </label>
+      <div className="sample">
+        <button type="button" disabled={busy} onClick={onSample}>
+          Try a sample
+        </button>
+        <small>
+          {SAMPLE.title}: {SAMPLE.credit},{' '}
+          <a href={SAMPLE.sourceUrl} target="_blank" rel="noreferrer">
+            source
+          </a>
+          ,{' '}
+          <a href={SAMPLE.licenceUrl} target="_blank" rel="noreferrer">
+            {SAMPLE.licence}
+          </a>
+        </small>
+      </div>
       <div className="upload-status">{children}</div>
     </main>
   );

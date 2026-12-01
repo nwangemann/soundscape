@@ -3,6 +3,7 @@ import type { Analysis } from '@/core/analysis.ts';
 import { explain, type ExplanationSpan } from '@/core/explain.ts';
 import { correctedAnalysis, correctionsReducer } from '@/ui/corrections.ts';
 import { describeError, rejectFile, stageLabel } from '@/ui/files.ts';
+import { SAMPLE, sampleUrl } from '@/ui/sample.ts';
 import { ChordTimeline, type ChordTimelineHandle } from '@/ui/ChordTimeline.tsx';
 import { ExplanationPanel } from '@/ui/ExplanationPanel.tsx';
 import { ResultsHeader } from '@/ui/ResultsHeader.tsx';
@@ -59,8 +60,28 @@ export function App() {
     }
   }
 
+  /** Fetch the bundled sample from the app's own origin and analyse it like a dropped file. */
+  async function onSample() {
+    setState({ kind: 'working', name: SAMPLE.fileName, stage: 'decoding', fraction: 0 });
+    try {
+      const response = await fetch(sampleUrl(import.meta.env.BASE_URL));
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      await onFile(new File([blob], SAMPLE.fileName, { type: SAMPLE.type }));
+    } catch {
+      setState({
+        kind: 'error',
+        message: "The sample couldn't be loaded. Try reloading the page.",
+      });
+    }
+  }
+
   return (
-    <Upload onFile={(file) => void onFile(file)} busy={state.kind === 'working'}>
+    <Upload
+      onFile={(file) => void onFile(file)}
+      onSample={() => void onSample()}
+      busy={state.kind === 'working'}
+    >
       {state.kind === 'working' && (
         <div className="progress">
           <progress aria-label="Progress" max={1} value={state.fraction} />
