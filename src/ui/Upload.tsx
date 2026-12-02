@@ -64,8 +64,8 @@ export function Upload({ onFile, busy, onSample, children }: UploadProps) {
         <input
           className="visually-hidden"
           type="file"
-          accept="audio/*,.flac,.opus,.m4a,.aiff,.aif,.caf,.mid,.midi"
-          aria-label="Audio file"
+          accept="audio/*,.flac,.opus,.m4a,.aiff,.aif,.caf,.mid,.midi,.musicxml,.xml"
+          aria-label="Audio or score file"
           disabled={busy}
           onChange={(event) => {
             const file = firstFile(event.currentTarget.files);
@@ -77,7 +77,7 @@ export function Upload({ onFile, busy, onSample, children }: UploadProps) {
         <span className="dropzone-prompt">
           {dragging ? 'Drop to analyse' : 'Drop an audio file here, or click to choose one'}
         </span>
-        <span className="dropzone-hint">WAV, MP3, M4A, FLAC, OGG or MIDI</span>
+        <span className="dropzone-hint">WAV, MP3, M4A, FLAC, OGG, MIDI or MusicXML</span>
       </label>
       <div className="sample">
         <button type="button" disabled={busy} onClick={onSample}>

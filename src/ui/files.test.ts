@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeError, firstFile, isMidiFile, rejectFile, stageLabel } from './files.ts';
+import { describeError, firstFile, rejectFile, scoreFormat, stageLabel } from './files.ts';
 
 const file = (name: string, type = '', size = 1000) => ({ name, type, size });
 
@@ -16,7 +16,7 @@ describe('rejectFile', () => {
 
   it('rejects other files in plain words', () => {
     expect(rejectFile(file('notes.txt', 'text/plain'))).toBe(
-      "notes.txt doesn't look like an audio or MIDI file. Try a WAV, MP3, M4A, FLAC, OGG or MIDI file.",
+      "notes.txt doesn't look like an audio, MIDI or MusicXML file. Try a WAV, MP3, M4A, FLAC, OGG, MIDI or MusicXML file.",
     );
     expect(rejectFile(file('photo.jpg', 'image/jpeg'))).toMatch(/doesn't look like an audio/);
     expect(rejectFile(file('README'))).toMatch(/doesn't look like an audio/);
@@ -25,10 +25,25 @@ describe('rejectFile', () => {
   it('accepts MIDI files by extension or type, and tells them apart', () => {
     for (const f of [file('song.mid'), file('SONG.MIDI'), file('x', 'audio/midi')]) {
       expect(rejectFile(f)).toBeUndefined();
-      expect(isMidiFile(f)).toBe(true);
+      expect(scoreFormat(f)).toBe('midi');
     }
-    expect(isMidiFile(file('x', 'audio/x-midi'))).toBe(true);
-    expect(isMidiFile(file('song.wav', 'audio/wav'))).toBe(false);
+    expect(scoreFormat(file('x', 'audio/x-midi'))).toBe('midi');
+    expect(scoreFormat(file('song.wav', 'audio/wav'))).toBeUndefined();
+  });
+
+  it('accepts uncompressed MusicXML and explains that .mxl is not read yet', () => {
+    const types = [
+      file('song.musicxml'),
+      file('Song.XML', 'text/xml'),
+      file('x', 'application/vnd.recordare.musicxml+xml'),
+    ];
+    for (const f of types) {
+      expect(rejectFile(f)).toBeUndefined();
+      expect(scoreFormat(f)).toBe('musicxml');
+    }
+    expect(rejectFile(file('song.mxl'))).toBe(
+      "song.mxl is compressed MusicXML, which can't be read yet. Export it as uncompressed MusicXML (.musicxml) instead.",
+    );
   });
 
   it('rejects an empty file', () => {
@@ -57,9 +72,13 @@ describe('describeError', () => {
   });
 
   it('says a MIDI file could not be read, with the reason', () => {
-    const error = { name: 'MidiError', message: 'The MIDI file has no pitched notes.' };
+    const error = { name: 'ScoreError', message: 'The MIDI file has no pitched notes.' };
     expect(describeError(error, file('drums.mid'), 'reading')).toBe(
       "drums.mid couldn't be read as a MIDI file. The MIDI file has no pitched notes.",
+    );
+    const xml = { name: 'ScoreError', message: 'The MusicXML file has no pitched notes.' };
+    expect(describeError(xml, file('rests.musicxml'), 'reading')).toBe(
+      "rests.musicxml couldn't be read as a MusicXML file. The MusicXML file has no pitched notes.",
     );
   });
 
@@ -74,7 +93,7 @@ describe('describeError', () => {
 describe('stageLabel', () => {
   it('names the step that runs next', () => {
     expect(stageLabel('decoding')).toBe('Decoding the audio');
-    expect(stageLabel('reading')).toBe('Reading the MIDI file');
+    expect(stageLabel('reading')).toBe('Reading the score');
     expect(stageLabel('rendering')).toBe('Rendering the notes for playback');
     expect(stageLabel('mono')).toBe('Measuring pitch content');
     expect(stageLabel('chroma')).toBe('Finding note onsets');

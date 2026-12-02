@@ -1,7 +1,7 @@
-// Main-thread side of the analysis: decode a file with Web Audio (or pass a MIDI file's bytes),
+// Main-thread side of the analysis: decode a file with Web Audio (or pass a score file's bytes),
 // hand it to the worker and resolve with its result. Nothing leaves the device.
 import type { Analysis } from '@/core/analysis.ts';
-import { isMidiFile } from '@/ui/files.ts';
+import { scoreFormat } from '@/ui/files.ts';
 import type { AnalyzeRequest, WorkerMessage, WorkerRequest, WorkerStage } from './protocol.ts';
 
 export interface DecodedAudio {
@@ -12,9 +12,9 @@ export interface DecodedAudio {
 
 export interface AnalysisResult {
   readonly analysis: Analysis;
-  /** Time spent in the worker (mono mix or MIDI reading, and analysis), in seconds. */
+  /** Time spent in the worker (mono mix or score reading, and analysis), in seconds. */
   readonly seconds: number;
-  /** For a MIDI file, its notes rendered as a WAV for playback. */
+  /** For a MIDI or MusicXML file, its notes rendered as a WAV for playback. */
   readonly audio?: Blob;
 }
 
@@ -62,7 +62,7 @@ function runWorker(
           });
         } else {
           const error = new Error(message.message);
-          if (message.input) error.name = 'MidiError';
+          if (message.input) error.name = 'ScoreError';
           reject(error);
         }
       }
@@ -94,17 +94,18 @@ export function analyzeInWorker(
 
 /**
  * Analyse a file off the main thread, reporting progress from 0 to 1. Audio is decoded here
- * first; a MIDI file goes to the worker as bytes, and its result carries the notes rendered as a
- * WAV (`audio`) for playback.
+ * first; a MIDI or MusicXML file goes to the worker as bytes, and its result carries the notes
+ * rendered as a WAV (`audio`) for playback.
  */
 export async function analyzeFile(
   file: Blob & { readonly name?: string },
   onProgress?: ProgressListener,
 ): Promise<AnalysisResult> {
-  if (isMidiFile({ name: file.name ?? '', type: file.type })) {
+  const format = scoreFormat({ name: file.name ?? '', type: file.type });
+  if (format) {
     onProgress?.('reading', 0);
     const bytes = await file.arrayBuffer();
-    return runWorker({ type: 'analyze-midi', bytes }, [bytes], onProgress);
+    return runWorker({ type: 'analyze-score', format, bytes }, [bytes], onProgress);
   }
   onProgress?.('decoding', 0);
   const audio = await decodeAudio(await file.arrayBuffer());

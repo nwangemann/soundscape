@@ -11,7 +11,7 @@ import {
 import { estimateTempo, tempoFromBeats, trackBeats } from './beat.ts';
 import { refineKeysWithChords, trackKeys } from './key.ts';
 import { onsetEnvelope } from './onset.ts';
-import { noteChromagram, type Score } from './midi.ts';
+import { noteChromagram, type Score } from './notes.ts';
 import { findSections } from './sections.ts';
 import type { Mode } from './mode.ts';
 

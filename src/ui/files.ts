@@ -2,6 +2,7 @@
 // are unit-tested in Node.
 import { ANALYSIS_STAGES, type AnalysisStage } from '@/core/analysis.ts';
 import type { ProgressStage } from '@/worker/client.ts';
+import type { ScoreFormat } from '@/worker/protocol.ts';
 
 /** What the upload screen needs to know about a chosen file. A `File` fits this shape. */
 export interface FileInfo {
@@ -31,15 +32,26 @@ const AUDIO_EXTENSIONS = new Set([
 ]);
 
 const MIDI_EXTENSIONS = new Set(['mid', 'midi']);
+/** `.xml` too: older notation programs (Finale, Sibelius) export MusicXML under it. */
+const MUSICXML_EXTENSIONS = new Set(['musicxml', 'xml']);
+const MUSICXML_TYPE = 'application/vnd.recordare.musicxml+xml';
+/** Compressed MusicXML, a zip archive, not read yet. */
+const MXL_TYPE = 'application/vnd.recordare.musicxml';
 
-/** Whether a file is a Standard MIDI File, by its MIME type or extension. */
-export function isMidiFile(file: Pick<FileInfo, 'name' | 'type'>): boolean {
-  return (
-    file.type === 'audio/midi' ||
-    file.type === 'audio/x-midi' ||
-    MIDI_EXTENSIONS.has(extension(file.name))
-  );
+/**
+ * Which score format a file is, by its MIME type or extension: a Standard MIDI File or
+ * uncompressed MusicXML. `undefined` for anything else, audio included.
+ */
+export function scoreFormat(file: Pick<FileInfo, 'name' | 'type'>): ScoreFormat | undefined {
+  const ext = extension(file.name);
+  if (file.type === 'audio/midi' || file.type === 'audio/x-midi' || MIDI_EXTENSIONS.has(ext)) {
+    return 'midi';
+  }
+  if (file.type === MUSICXML_TYPE || MUSICXML_EXTENSIONS.has(ext)) return 'musicxml';
+  return undefined;
 }
+
+const FORMAT_NAMES: Record<ScoreFormat, string> = { midi: 'a MIDI', musicxml: 'a MusicXML' };
 
 function extension(name: string): string {
   const dot = name.lastIndexOf('.');
@@ -53,9 +65,12 @@ function extension(name: string): string {
  */
 export function rejectFile(file: FileInfo): string | undefined {
   if (file.size === 0) return `${file.name} is empty.`;
+  if (extension(file.name) === 'mxl' || file.type === MXL_TYPE) {
+    return `${file.name} is compressed MusicXML, which can't be read yet. Export it as uncompressed MusicXML (.musicxml) instead.`;
+  }
   const audioType = file.type.startsWith('audio/') || file.type === 'video/mp4';
-  if (!audioType && !AUDIO_EXTENSIONS.has(extension(file.name)) && !isMidiFile(file))
-    return `${file.name} doesn't look like an audio or MIDI file. Try a WAV, MP3, M4A, FLAC, OGG or MIDI file.`;
+  if (!audioType && !AUDIO_EXTENSIONS.has(extension(file.name)) && !scoreFormat(file))
+    return `${file.name} doesn't look like an audio, MIDI or MusicXML file. Try a WAV, MP3, M4A, FLAC, OGG, MIDI or MusicXML file.`;
   return undefined;
 }
 
@@ -71,12 +86,13 @@ function errorName(error: unknown): string {
  */
 export function describeError(error: unknown, file: FileInfo, stage: ProgressStage): string {
   const name = errorName(error);
-  if (name === 'MidiError') {
+  if (name === 'ScoreError') {
     const detail =
       typeof error === 'object' && error !== null && 'message' in error
         ? String(error.message)
         : '';
-    return `${file.name} couldn't be read as a MIDI file. ${detail}`.trim();
+    const format = FORMAT_NAMES[scoreFormat(file) ?? 'midi'];
+    return `${file.name} couldn't be read as ${format} file. ${detail}`.trim();
   }
   if (name === 'QuotaExceededError' || name === 'RangeError')
     return `${file.name} is too long to analyse in this browser: it ran out of memory. Try a shorter excerpt.`;
@@ -88,7 +104,7 @@ export function describeError(error: unknown, file: FileInfo, stage: ProgressSta
 
 const STEP_LABELS: Record<'decoding' | 'reading' | 'rendering' | AnalysisStage, string> = {
   decoding: 'Decoding the audio',
-  reading: 'Reading the MIDI file',
+  reading: 'Reading the score',
   rendering: 'Rendering the notes for playback',
   chroma: 'Measuring pitch content',
   onsets: 'Finding note onsets',

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { renderClip, renderMidiClip } from './clip.ts';
+import { renderClip, renderMidiClip, renderMusicXmlClip } from './clip.ts';
 
 const clip = renderClip('pop-01-g-axis');
 const modulation = renderClip('mod-01-c-to-g-pivot');
@@ -43,7 +43,7 @@ test('a picked clip is analysed and nothing but the app itself is fetched', asyn
 
   await page.goto('/');
   const loaded = requests.length;
-  await page.getByLabel('Audio file').setInputFiles({
+  await page.getByLabel('Audio or score file').setInputFiles({
     name: `${clip.piece.id}.wav`,
     mimeType: 'audio/wav',
     buffer: clip.wav,
@@ -95,27 +95,27 @@ test('a dropped file that is not audio is refused in plain words', async ({ page
   await page.goto('/');
   await dropFile(page, 'notes.txt', 'text/plain', Buffer.from('not music'));
   await expect(page.getByRole('alert')).toHaveText(
-    "notes.txt doesn't look like an audio or MIDI file. Try a WAV, MP3, M4A, FLAC, OGG or MIDI file.",
+    "notes.txt doesn't look like an audio, MIDI or MusicXML file. Try a WAV, MP3, M4A, FLAC, OGG, MIDI or MusicXML file.",
   );
 });
 
 test('a damaged audio file gets a plain decode error', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Audio file').setInputFiles({
+  await page.getByLabel('Audio or score file').setInputFiles({
     name: 'broken.wav',
     mimeType: 'audio/wav',
     buffer: Buffer.from('RIFF garbage that is not a wave file at all'),
   });
   await expect(page.getByRole('alert')).toContainText("couldn't read the audio in broken.wav");
   // The picker still works afterwards.
-  await expect(page.getByLabel('Audio file')).toBeEnabled();
+  await expect(page.getByLabel('Audio or score file')).toBeEnabled();
 });
 
 test('the chord timeline shows chords with numerals, and a click moves the playhead', async ({
   page,
 }) => {
   await page.goto('/');
-  await page.getByLabel('Audio file').setInputFiles({
+  await page.getByLabel('Audio or score file').setInputFiles({
     name: `${clip.piece.id}.wav`,
     mimeType: 'audio/wav',
     buffer: clip.wav,
@@ -172,7 +172,7 @@ test('chords and the key are shaded by confidence, with a plain hint when unsure
   page,
 }) => {
   await page.goto('/');
-  await page.getByLabel('Audio file').setInputFiles({
+  await page.getByLabel('Audio or score file').setInputFiles({
     name: `${clip.piece.id}.wav`,
     mimeType: 'audio/wav',
     buffer: clip.wav,
@@ -211,7 +211,7 @@ test('a chord can be corrected from the keyboard, and numerals and cadences foll
   page,
 }) => {
   await page.goto('/');
-  await page.getByLabel('Audio file').setInputFiles({
+  await page.getByLabel('Audio or score file').setInputFiles({
     name: `${clip.piece.id}.wav`,
     mimeType: 'audio/wav',
     buffer: clip.wav,
@@ -297,7 +297,7 @@ test('explanations describe the harmony, jump to their chords and follow a corre
   page,
 }) => {
   await page.goto('/');
-  await page.getByLabel('Audio file').setInputFiles({
+  await page.getByLabel('Audio or score file').setInputFiles({
     name: `${clip.piece.id}.wav`,
     mimeType: 'audio/wav',
     buffer: clip.wav,
@@ -367,7 +367,7 @@ test('explanations describe the harmony, jump to their chords and follow a corre
 
 test('a correction that repeats the chord before it reads as one held chord', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Audio file').setInputFiles({
+  await page.getByLabel('Audio or score file').setInputFiles({
     name: `${clip.piece.id}.wav`,
     mimeType: 'audio/wav',
     buffer: clip.wav,
@@ -399,7 +399,7 @@ test('the key can be corrected, and is offered when corrected chords point elsew
   page,
 }) => {
   await page.goto('/');
-  await page.getByLabel('Audio file').setInputFiles({
+  await page.getByLabel('Audio or score file').setInputFiles({
     name: `${clip.piece.id}.wav`,
     mimeType: 'audio/wav',
     buffer: clip.wav,
@@ -454,7 +454,7 @@ test('the key can be corrected, and is offered when corrected chords point elsew
 
 test('the key strip maps the keys over time and opens their explanations', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Audio file').setInputFiles({
+  await page.getByLabel('Audio or score file').setInputFiles({
     name: `${modulation.piece.id}.wav`,
     mimeType: 'audio/wav',
     buffer: modulation.wav,
@@ -503,7 +503,7 @@ test('a MIDI file is analysed from its notes and plays them back', async ({ page
   context.on('request', (request) => fetched.push(request.url()));
   await page.goto('/');
   const loaded = fetched.length;
-  await page.getByLabel('Audio file').setInputFiles({
+  await page.getByLabel('Audio or score file').setInputFiles({
     name: `${midi.piece.id}.mid`,
     mimeType: 'audio/midi',
     buffer: midi.midi,
@@ -536,7 +536,7 @@ test('a MIDI file is analysed from its notes and plays them back', async ({ page
 
 test('a damaged MIDI file gets a plain message', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Audio file').setInputFiles({
+  await page.getByLabel('Audio or score file').setInputFiles({
     name: 'broken.mid',
     mimeType: 'audio/midi',
     buffer: Buffer.from('MThd but not really a MIDI file'),
@@ -544,5 +544,47 @@ test('a damaged MIDI file gets a plain message', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText(
     "broken.mid couldn't be read as a MIDI file.",
   );
-  await expect(page.getByLabel('Audio file')).toBeEnabled();
+  await expect(page.getByLabel('Audio or score file')).toBeEnabled();
+});
+
+test('a MusicXML score is analysed from its notes and plays them back', async ({ page }) => {
+  const score = renderMusicXmlClip('pop-01-g-axis');
+  await page.goto('/');
+  await page.getByLabel('Audio or score file').setInputFiles({
+    name: `${score.piece.id}.musicxml`,
+    mimeType: 'application/vnd.recordare.musicxml+xml',
+    buffer: score.xml,
+  });
+
+  const header = page.getByRole('status', { name: 'Analysis results' });
+  await expect(header).toBeVisible({ timeout: 30_000 });
+  await expect(header.getByRole('definition')).toHaveText([
+    /^G major/,
+    `${score.piece.bpm} BPM`,
+    /^\d+(?:\.\d)? s$/,
+  ]);
+  const timeline = page.getByRole('region', { name: 'Chord timeline' });
+  const names = timeline.getByRole('list', { name: 'Chords' }).locator('.chord-name');
+  await expect(names.first()).toHaveText('G');
+  expect(await names.allTextContents()).toEqual(expect.arrayContaining(['G', 'D', 'Em', 'C']));
+  await expect(timeline.locator('audio')).toHaveAttribute('src', /^blob:/);
+});
+
+test('a broken MusicXML file and a compressed one get plain messages', async ({ page }) => {
+  await page.goto('/');
+  const input = page.getByLabel('Audio or score file');
+  await input.setInputFiles({
+    name: 'broken.musicxml',
+    mimeType: 'application/vnd.recordare.musicxml+xml',
+    buffer: Buffer.from('<score-partwise><part id="P1">'),
+  });
+  await expect(page.getByRole('alert')).toContainText(
+    "broken.musicxml couldn't be read as a MusicXML file.",
+  );
+  await input.setInputFiles({
+    name: 'song.mxl',
+    mimeType: 'application/vnd.recordare.musicxml',
+    buffer: Buffer.from([0x50, 0x4b, 3, 4]),
+  });
+  await expect(page.getByRole('alert')).toContainText('song.mxl is compressed MusicXML');
 });

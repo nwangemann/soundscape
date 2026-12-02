@@ -1,7 +1,9 @@
 import { analyze, analyzeScore, type Analysis, type Audio } from '../core/analysis.ts';
 import { readMidi } from '../core/midi.ts';
+import { readMusicXml } from '../core/musicxml.ts';
 import { arrange } from '../testset/arrange.ts';
 import { midiFromArrangement } from '../testset/midi.ts';
+import { musicXmlFromArrangement } from '../testset/musicxml.ts';
 import { PIECES } from '../testset/pieces.ts';
 import { LEAD_IN_SECONDS } from '../testset/score.ts';
 import { findCadences, labelNumerals } from '../core/harmony.ts';
@@ -25,6 +27,24 @@ export const ANALYZERS = {
     if (!piece) throw new Error(`The midi analyzer needs a synthetic test piece, not ${truth.id}`);
     const bytes = midiFromArrangement(arrange(piece, truth), piece.bpm, LEAD_IN_SECONDS);
     return shiftAnalysis(analyzeScore(readMidi(bytes)), LEAD_IN_SECONDS);
+  },
+
+  /**
+   * The MusicXML path, as `midi` but written as an uncompressed MusicXML score in the piece's
+   * meter (notes across bar lines tied, drums as an unpitched part). Synthetic pieces only.
+   */
+  musicxml: (_audio, truth) => {
+    const piece = PIECES.find((p) => p.id === truth.id);
+    if (!piece) {
+      throw new Error(`The musicxml analyzer needs a synthetic test piece, not ${truth.id}`);
+    }
+    const xml = musicXmlFromArrangement(
+      arrange(piece, truth),
+      piece.bpm,
+      piece.beatsPerBar,
+      LEAD_IN_SECONDS,
+    );
+    return shiftAnalysis(analyzeScore(readMusicXml(xml)), LEAD_IN_SECONDS);
   },
 
   /** Copies the ground truth, so it must score 100%: a check on the harness itself. */

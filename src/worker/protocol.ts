@@ -7,23 +7,27 @@ export interface AnalyzeRequest {
   readonly sampleRate: number;
 }
 
-/** Main thread → worker: the bytes of a MIDI file, transferred. */
-export interface AnalyzeMidiRequest {
-  readonly type: 'analyze-midi';
+/** The score formats read from their notes rather than decoded as audio. */
+export type ScoreFormat = 'midi' | 'musicxml';
+
+/** Main thread → worker: the bytes of a MIDI or uncompressed MusicXML file, transferred. */
+export interface AnalyzeScoreRequest {
+  readonly type: 'analyze-score';
+  readonly format: ScoreFormat;
   readonly bytes: ArrayBuffer;
 }
 
-export type WorkerRequest = AnalyzeRequest | AnalyzeMidiRequest;
+export type WorkerRequest = AnalyzeRequest | AnalyzeScoreRequest;
 
 /**
- * Progress steps of the worker: `mono` (mixing audio channels), `reading` (parsing a MIDI file)
- * and `rendering` (synthesising a MIDI file's notes for playback), around the analysis stages.
+ * Progress steps of the worker: `mono` (mixing audio channels), `reading` (parsing a score file)
+ * and `rendering` (synthesising its notes for playback), around the analysis stages.
  */
 export type WorkerStage = AnalysisStage | 'mono' | 'reading' | 'rendering';
 
 /**
- * Worker → main thread. One `result` or `error` ends each request. A MIDI result carries a WAV
- * of its notes for playback. An `input` error means the file itself could not be read.
+ * Worker → main thread. One `result` or `error` ends each request. A score file's result carries a
+ * WAV of its notes for playback. An `input` error means the file itself could not be read.
  */
 export type WorkerMessage =
   | { readonly type: 'progress'; readonly stage: WorkerStage; readonly fraction: number }

@@ -1,6 +1,7 @@
 import { arrange } from '../src/testset/arrange.ts';
 import { PIECES } from '../src/testset/pieces.ts';
 import { midiFromArrangement } from '../src/testset/midi.ts';
+import { musicXmlFromArrangement } from '../src/testset/musicxml.ts';
 import { expandPiece, LEAD_IN_SECONDS } from '../src/testset/score.ts';
 import { DEFAULT_SAMPLE_RATE, render } from '../src/testset/synth.ts';
 import { encodeWav } from '../src/testset/wav.ts';
@@ -24,4 +25,18 @@ export function renderMidiClip(id: string) {
   const truth = expandPiece(piece);
   const midi = midiFromArrangement(arrange(piece, truth), piece.bpm, LEAD_IN_SECONDS);
   return { piece, midi: Buffer.from(midi) };
+}
+
+/** The same piece as an uncompressed MusicXML score, starting on its first beat. */
+export function renderMusicXmlClip(id: string) {
+  const piece = PIECES.find((p) => p.id === id);
+  if (!piece) throw new Error(`No test piece ${id}`);
+  const truth = expandPiece(piece);
+  const xml = musicXmlFromArrangement(
+    arrange(piece, truth),
+    piece.bpm,
+    piece.beatsPerBar,
+    LEAD_IN_SECONDS,
+  );
+  return { piece, xml: Buffer.from(xml) };
 }
