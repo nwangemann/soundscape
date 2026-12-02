@@ -34,3 +34,7 @@ The workspace `.claude/launch.json` defines `soundscape-web` on port 5175, so it
 - commitlint rejects a sentence-case subject: write `feat: roman numerals…`, not `feat: Roman numerals…`.
 - Detection changes are scored on both sets: GuitarSet for the gate, the synthetic set to catch regressions.
 - Tuning scripts that sweep detector parameters belong in the scratchpad, not the repo; record the sweep's outcome in the ADR.
+- `@tonejs/midi` is a CommonJS bundle: under Node's ESM loader only `default` exists, under Vite the named `Midi`. Import it as `* as` and take whichever is present (see `src/core/midi.ts`); a plain `import { Midi }` breaks `npm run eval`.
+- Scratch scripts in the scratchpad can import repo modules by absolute path, but not bare packages (`@tonejs/midi`, `@playwright/test`): Node resolves those from the script's own folder. Reach packages through repo modules, or import `node_modules/<pkg>/index.mjs` by absolute path.
+- `.claude/launch.json` is at the workspace level, so `preview_start` from this repo can't find `soundscape-web`. For a quick screenshot, run `npx vite preview --port 4176 --strictPort` in the background after `npm run test:e2e` has built `dist/`, then drive it with a scratch Playwright script.
+- The `midi` analyzer in `npm run eval` writes each synthetic piece to MIDI starting on its first beat and shifts results back by `LEAD_IN_SECONDS`; it only works on the synthetic set.
