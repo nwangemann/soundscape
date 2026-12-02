@@ -115,7 +115,8 @@ interface ResultsProps {
  * One file's results. It holds the listener's chord corrections, so a new file (a new `key`)
  * starts with none; numerals, cadences and the explanations are recomputed from the corrected
  * chords here, on the main thread, without analysing the audio again. Showing an explanation
- * seeks the timeline to its chord and highlights the chords it is about.
+ * seeks the timeline to its chord and highlights the chords it is about; a key on the timeline's
+ * key strip shows its explanation the same way.
  */
 function Results({ name, audioUrl, analysis, seconds }: ResultsProps) {
   const [edits, correct] = useReducer(correctionsReducer, []);
@@ -127,6 +128,10 @@ function Results({ name, audioUrl, analysis, seconds }: ResultsProps) {
     setShown({ id, span });
     timeline.current?.show(span.start, span.chordIndex);
   }
+  function showById(id: string) {
+    const span = explanations.find((e) => e.id === id)?.at[0];
+    if (span) show(id, span);
+  }
   return (
     <>
       <ResultsHeader fileName={name} analysis={corrected} seconds={seconds} onCorrect={correct} />
@@ -137,6 +142,8 @@ function Results({ name, audioUrl, analysis, seconds }: ResultsProps) {
         edits={edits.length}
         onCorrect={correct}
         highlight={shown?.span}
+        shownExplanation={shown?.id}
+        onShowExplanation={showById}
         ref={timeline}
       />
       <ExplanationPanel explanations={explanations} shown={shown} onShow={show} />

@@ -249,15 +249,22 @@ body {
 }
 
 .timeline-track {
+  --keys-height: 0rem;
   --sections-height: 0rem;
+  --strips-height: calc(var(--keys-height) + var(--sections-height));
   position: relative;
-  height: calc(6.5rem + var(--sections-height));
+  height: calc(6.5rem + var(--strips-height));
+}
+
+.timeline-track[data-keys] {
+  --keys-height: 1.75rem;
 }
 
 .timeline-track[data-sections] {
   --sections-height: 1.75rem;
 }
 
+.timeline-keys,
 .timeline-sections,
 .timeline-cadences,
 .timeline-chords {
@@ -266,11 +273,68 @@ body {
   list-style: none;
 }
 
-.timeline-sections li {
+.timeline-keys li {
   position: absolute;
   top: 0.25rem;
   height: 1.5rem;
   padding: 0 1px;
+}
+
+.timeline-sections li {
+  position: absolute;
+  top: calc(0.25rem + var(--keys-height));
+  height: 1.5rem;
+  padding: 0 1px;
+}
+
+.key-band {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  width: 100%;
+  height: 100%;
+  padding: 0 0.4rem;
+  overflow: hidden;
+  border: 1px solid #484f58;
+  border-radius: 4px;
+  background: #21262d;
+  color: #f0f6fc;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.key-band:hover,
+.key-band[aria-current] {
+  border-color: #f0f6fc;
+}
+
+.key-band[aria-pressed='true'] {
+  background: #1f3a5f;
+  border-color: #58a6ff;
+}
+
+.key-band[data-tentative] {
+  border-style: dashed;
+  color: #c9d1d9;
+}
+
+.key-band[data-source='user'] {
+  border-color: #3fb950;
+}
+
+.key-band:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: -2px;
+}
+
+.key-relation {
+  font-size: 0.7rem;
+  font-weight: 400;
+  opacity: 0.8;
 }
 
 .section {
@@ -335,7 +399,7 @@ body {
 
 .timeline-chords li {
   position: absolute;
-  top: calc(1.75rem + var(--sections-height));
+  top: calc(1.75rem + var(--strips-height));
   bottom: 0.5rem;
   padding: 0 1px;
 }
@@ -442,7 +506,7 @@ body {
 
 .cadence {
   position: absolute;
-  top: calc(0.25rem + var(--sections-height));
+  top: calc(0.25rem + var(--strips-height));
   bottom: 0.25rem;
   padding-left: 0.25rem;
   border-left: 2px solid;

@@ -11,6 +11,7 @@ import {
   focusMove,
   formatClock,
   layoutBlocks,
+  keyBands,
   sectionBands,
   timelineLength,
 } from './timeline.ts';
@@ -35,6 +36,10 @@ interface ChordTimelineProps {
   readonly onCorrect: (action: CorrectionAction) => void;
   /** A time range to highlight, such as the chords an explanation is about. */
   readonly highlight?: { readonly start: number; readonly end: number } | undefined;
+  /** The explanation shown, so the key band it is about is marked. */
+  readonly shownExplanation?: string | undefined;
+  /** Show the key or key-change explanation with this id (from a key band). */
+  readonly onShowExplanation?: (id: string) => void;
   readonly ref?: Ref<ChordTimelineHandle>;
 }
 
@@ -62,7 +67,9 @@ const percent = (share: number) => `${(share * 100).toFixed(4)}%`;
  * Home and End move between chords, Enter or Space selects one.
  *
  * Above the chords, a strip shows the sections of the form as labelled bands ("A", "B", "A"),
- * one colour per label so repeats match; clicking one seeks to its start.
+ * one colour per label so repeats match; clicking one seeks to its start. When the key changes,
+ * a strip above that shows the keys over time, each change labelled by how it relates to the key
+ * before ("dominant", "relative minor"); clicking a key shows its explanation.
  *
  * An explanation can ask it (through `ref`) to seek to a chord, and passes the range it is about
  * as `highlight`: those chords get an outline until another explanation is shown.
@@ -74,6 +81,8 @@ export function ChordTimeline({
   edits,
   onCorrect,
   highlight,
+  shownExplanation,
+  onShowExplanation,
   ref,
 }: ChordTimelineProps) {
   const audio = useRef<HTMLAudioElement>(null);
@@ -103,6 +112,10 @@ export function ChordTimeline({
   // milliseconds ahead or the chord before the clicked one would read as sounding.
   const current = blockIndexAt(blocks, time + SEEK_SLACK);
   const currentSection = blockIndexAt(sections, time + SEEK_SLACK);
+  const keys = useMemo(() => keyBands(analysis.keys ?? [], length), [analysis.keys, length]);
+  // One key needs no map: the header names it.
+  const showKeys = keys.length > 1;
+  const currentKey = blockIndexAt(keys, time + SEEK_SLACK);
   const anyUnsure = blocks.some((block) => block.level === 'low');
 
   // timeupdate fires only a few times a second; follow the audio clock every frame while playing.
@@ -186,9 +199,43 @@ export function ChordTimeline({
           <div className="timeline-scroll" ref={scroller}>
             <div
               className="timeline-track"
+              data-keys={showKeys || undefined}
               data-sections={sections.length > 0 || undefined}
               style={{ width: `max(100%, ${Math.ceil(length * PIXELS_PER_SECOND)}px)` }}
             >
+              {showKeys && (
+                <ol className="timeline-keys" aria-label="Keys">
+                  {keys.map((band, index) => (
+                    <li
+                      key={band.start}
+                      style={{ left: percent(band.left), width: percent(band.width) }}
+                    >
+                      <button
+                        type="button"
+                        className="key-band"
+                        data-tentative={band.tentative || undefined}
+                        data-source={band.userSet ? 'user' : undefined}
+                        aria-current={index === currentKey || undefined}
+                        aria-pressed={shownExplanation === band.explanationId}
+                        aria-label={band.description}
+                        title={band.description}
+                        onClick={() =>
+                          onShowExplanation
+                            ? onShowExplanation(band.explanationId)
+                            : seek(band.start)
+                        }
+                      >
+                        {band.name}
+                        {band.relation && (
+                          <span className="key-relation" aria-hidden="true">
+                            {band.relation}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
               {sections.length > 0 && (
                 <ol className="timeline-sections" aria-label="Sections">
                   {sections.map((band, index) => (
@@ -287,7 +334,8 @@ export function ChordTimeline({
           <div className="timeline-hint">
             <p>
               {formatClock(time)} / {formatClock(length)} · Click a chord to jump to it and change
-              it{sections.length > 0 ? ', or a section to jump to it' : ''}.
+              it{sections.length > 0 ? ', or a section to jump to it' : ''}
+              {showKeys ? '; click a key to read about it' : ''}.
             </p>
             {edits > 0 && (
               <button type="button" onClick={() => onCorrect({ kind: 'undo' })}>

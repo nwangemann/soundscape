@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { Explanation, ExplanationSpan } from '@/core/explain.ts';
 import { formatClock } from './timeline.ts';
 
@@ -14,6 +15,9 @@ const KIND_LABELS: Readonly<Record<Explanation['kind'], string>> = {
   cadence: 'Cadence',
 };
 
+/** The element id of an explanation's item, so it can be scrolled into view. */
+const explanationElementId = (id: string) => `explanation-${id.replace(/[^\w-]/g, '-')}`;
+
 interface ExplanationPanelProps {
   readonly explanations: readonly Explanation[];
   /** The place last shown, so its explanation and time are marked. */
@@ -28,6 +32,12 @@ interface ExplanationPanelProps {
  * uncertain key or chord) are drawn faded and say so in their text.
  */
 export function ExplanationPanel({ explanations, shown, onShow }: ExplanationPanelProps) {
+  // Bring the shown explanation into view, for one shown from the timeline (a key band).
+  const shownId = shown?.id;
+  useEffect(() => {
+    if (shownId === undefined) return;
+    document.getElementById(explanationElementId(shownId))?.scrollIntoView({ block: 'nearest' });
+  }, [shownId]);
   if (explanations.length === 0) return null;
   return (
     <section className="explanations" aria-labelledby="explanations-title">
@@ -39,6 +49,7 @@ export function ExplanationPanel({ explanations, shown, onShow }: ExplanationPan
           return (
             <li
               key={explanation.id}
+              id={explanationElementId(explanation.id)}
               className="explanation"
               data-kind={explanation.kind}
               data-cadence={explanation.cadence}

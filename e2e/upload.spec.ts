@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { renderClip } from './clip.ts';
 
 const clip = renderClip('pop-01-g-axis');
+const modulation = renderClip('mod-01-c-to-g-pivot');
 
 // The callback passed to evaluateHandle runs in the browser; Node's types lack this DOM class.
 declare const DataTransfer: new () => { readonly items: { add(file: File): unknown } };
@@ -145,6 +146,9 @@ test('the chord timeline shows chords with numerals, and a click moves the playh
   const cadences = timeline.getByRole('list', { name: 'Cadences' }).getByRole('listitem');
   await expect(cadences.filter({ hasText: 'plagal' })).not.toHaveCount(0);
   await expect(cadences.filter({ hasText: 'deceptive' })).toHaveCount(0);
+
+  // One key all through: no key strip.
+  await expect(timeline.getByRole('list', { name: 'Keys' })).toHaveCount(0);
 
   // The audio plays from a local object URL.
   const audio = timeline.locator('audio');
@@ -446,4 +450,49 @@ test('the key can be corrected, and is offered when corrected chords point elsew
   await expect(page.locator('.key-suggestion')).toHaveCount(0);
   await expect(blocks.nth(em).locator('.chord-numeral')).toHaveText('vi');
   await expect(blocks.nth(em - 1).locator('.chord-numeral')).toHaveText('IV');
+});
+
+test('the key strip maps the keys over time and opens their explanations', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Audio file').setInputFiles({
+    name: `${modulation.piece.id}.wav`,
+    mimeType: 'audio/wav',
+    buffer: modulation.wav,
+  });
+
+  const timeline = page.getByRole('region', { name: 'Chord timeline' });
+  const keys = timeline.getByRole('list', { name: 'Keys' }).getByRole('button');
+  await expect(keys.first()).toBeVisible({ timeout: 30_000 });
+  // C major, then G major through a pivot chord: the dominant key.
+  await expect(keys).toHaveCount(2);
+  await expect(keys.first()).toHaveText('C major');
+  await expect(keys.last()).toHaveText('G majordominant');
+  await expect(keys.last()).toHaveAccessibleName(
+    /^G major from 0:\d\d to 0:\d\d, the dominant key of C major/,
+  );
+  await expect(timeline).toContainText('click a key to read about it');
+
+  // A key opens its explanation, seeks to where the key starts and is marked as shown.
+  const panel = page.getByRole('region', { name: 'What the harmony is doing' });
+  const change = panel.getByRole('listitem').filter({ hasText: 'Key change to G major' });
+  await expect(change).toContainText('the dominant key, a fifth above C major');
+  await keys.last().click();
+  await expect(keys.last()).toHaveAttribute('aria-pressed', 'true');
+  await expect(keys.first()).toHaveAttribute('aria-pressed', 'false');
+  await expect(change.locator('button.explanation-title')).toHaveAttribute('aria-pressed', 'true');
+  await expect(change).toBeInViewport();
+  const seconds = await timeline
+    .locator('audio')
+    .evaluate((element: { currentTime: number }) => element.currentTime);
+  expect(seconds).toBeGreaterThan(5);
+  await expect(keys.last()).toHaveAttribute('aria-current', 'true');
+
+  // The other way round: the home key's explanation marks its band.
+  await panel
+    .getByRole('listitem')
+    .filter({ hasText: 'Key: C major' })
+    .locator('button.explanation-title')
+    .click();
+  await expect(keys.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(keys.last()).toHaveAttribute('aria-pressed', 'false');
 });

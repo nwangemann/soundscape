@@ -3,7 +3,14 @@ import { PIECES } from '../testset/pieces';
 import { expandPiece } from '../testset/score';
 import type { Analysis, ChordEstimate, KeyEstimate } from './analysis';
 import { correctChord, reharmonize } from './correction';
-import { explain, type Explanation, type ExplanationKind } from './explain';
+import {
+  explain,
+  keyRelation,
+  keyRelationLabel,
+  type Explanation,
+  type ExplanationKind,
+} from './explain';
+import type { KeyOf } from './harmony';
 import { parseKey } from './mode';
 import { parseRoman } from './roman';
 
@@ -166,6 +173,51 @@ describe('explain: keys', () => {
     expect(modulationTo('Db major').text).toContain('a half step up from C major');
     expect(modulationTo('D major').text).toContain('a whole step up from C major');
     expect(modulationTo('F# major').text).toContain('a more distant key from C major');
+    expect(modulationTo('B major').text).toContain('a half step down from C major');
+    expect(modulationTo('Bb major').text).toContain('a whole step down from C major');
+  });
+});
+
+const key = (tonic: number, tonality: 'major' | 'minor'): KeyOf => ({ tonic, tonality });
+
+describe('keyRelation', () => {
+  const C: KeyOf = { tonic: 0, tonality: 'major' };
+
+  it('names how two keys relate, closest first', () => {
+    expect(
+      [
+        key(0, 'minor'),
+        key(9, 'minor'),
+        key(7, 'major'),
+        key(5, 'major'),
+        key(1, 'major'),
+        key(2, 'major'),
+        key(11, 'major'),
+        key(10, 'major'),
+        key(6, 'major'),
+        key(7, 'minor'),
+      ].map((to) => keyRelation(C, to)),
+    ).toEqual([
+      'parallel',
+      'relative',
+      'dominant',
+      'subdominant',
+      'half step up',
+      'whole step up',
+      'half step down',
+      'whole step down',
+      'distant',
+      'distant',
+    ]);
+    expect(keyRelation(key(9, 'minor'), C)).toBe('relative');
+  });
+
+  it('labels the relation in a few words', () => {
+    expect(keyRelationLabel(C, key(9, 'minor'))).toBe('relative minor');
+    expect(keyRelationLabel(key(9, 'minor'), C)).toBe('relative major');
+    expect(keyRelationLabel(C, key(0, 'minor'))).toBe('parallel minor');
+    expect(keyRelationLabel(C, key(7, 'major'))).toBe('dominant');
+    expect(keyRelationLabel(C, key(6, 'major'))).toBe('distant key');
   });
 });
 

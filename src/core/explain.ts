@@ -108,7 +108,7 @@ const TENTATIVE_WORDS: Readonly<Record<Tentative, string>> = {
 const fill = (text: string, values: Readonly<Record<string, string>>) =>
   text.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? '');
 
-const keyOf = (segment: KeyEstimate): KeyOf => ({
+export const keyOf = (segment: KeyEstimate): KeyOf => ({
   tonic: segment.tonic,
   tonality: tonalityOf(segment.mode),
 });
@@ -224,25 +224,79 @@ export function rivalKeyNote(segment: KeyEstimate): string | undefined {
   return how ? `${name} (${how})` : name;
 }
 
-/** How a new key relates to the one before it. */
-function relation(from: KeyOf, to: KeyOf): string {
+/**
+ * How a new key relates to the one before it, by the step between the home notes and the two
+ * tonalities (modes read as major or minor). Closest first: same home note, same notes, a fifth
+ * apart, a step apart; anything else is distant.
+ */
+export type KeyRelation =
+  | 'parallel'
+  | 'relative'
+  | 'dominant'
+  | 'subdominant'
+  | 'half step up'
+  | 'whole step up'
+  | 'half step down'
+  | 'whole step down'
+  | 'distant';
+
+export function keyRelation(from: KeyOf, to: KeyOf): KeyRelation {
   const step = pitchClass(to.tonic - from.tonic);
+  if (step === 0) return 'parallel';
+  if (to.tonality === 'minor' && from.tonality === 'major' && step === 9) return 'relative';
+  if (to.tonality === 'major' && from.tonality === 'minor' && step === 3) return 'relative';
+  if (to.tonality !== from.tonality) return 'distant';
+  const SAME_TONALITY: Partial<Record<number, KeyRelation>> = {
+    7: 'dominant',
+    5: 'subdominant',
+    1: 'half step up',
+    2: 'whole step up',
+    11: 'half step down',
+    10: 'whole step down',
+  };
+  return SAME_TONALITY[step] ?? 'distant';
+}
+
+/**
+ * A few words naming the relation for a label: "dominant", "relative minor", "parallel major",
+ * "whole step up", "distant key".
+ */
+export function keyRelationLabel(from: KeyOf, to: KeyOf): string {
+  const kind = keyRelation(from, to);
+  switch (kind) {
+    case 'parallel':
+    case 'relative':
+      return `${kind} ${to.tonality}`;
+    case 'distant':
+      return 'distant key';
+    default:
+      return kind;
+  }
+}
+
+/** How a new key relates to the one before it, in a sentence. */
+function relation(from: KeyOf, to: KeyOf): string {
   const before = tonalityLabel(from);
-  if (step === 0) return `the parallel ${to.tonality} of ${before}: same home note, other scale`;
-  if (to.tonality === 'minor' && from.tonality === 'major' && step === 9) {
-    return `the relative minor of ${before}: the same notes, centred on a new home`;
+  switch (keyRelation(from, to)) {
+    case 'parallel':
+      return `the parallel ${to.tonality} of ${before}: same home note, other scale`;
+    case 'relative':
+      return `the relative ${to.tonality} of ${before}: the same notes, centred on a new home`;
+    case 'dominant':
+      return `the dominant key, a fifth above ${before}, a close and bright move`;
+    case 'subdominant':
+      return `the subdominant key, a fifth below ${before}, a close and relaxed move`;
+    case 'half step up':
+      return `a half step up from ${before}, a lift that raises the energy`;
+    case 'whole step up':
+      return `a whole step up from ${before}, a lift that raises the energy`;
+    case 'half step down':
+      return `a half step down from ${before}, a drop that lowers the energy`;
+    case 'whole step down':
+      return `a whole step down from ${before}, a drop that lowers the energy`;
+    case 'distant':
+      return `a more distant key from ${before}, a bigger change of colour`;
   }
-  if (to.tonality === 'major' && from.tonality === 'minor' && step === 3) {
-    return `the relative major of ${before}: the same notes, centred on a new home`;
-  }
-  if (to.tonality === from.tonality) {
-    if (step === 7) return `the dominant key, a fifth above ${before}, a close and bright move`;
-    if (step === 5) return `the subdominant key, a fifth below ${before}, a close and relaxed move`;
-    if (step === 1 || step === 2) {
-      return `a ${step === 1 ? 'half' : 'whole'} step up from ${before}, a lift that raises the energy`;
-    }
-  }
-  return `a more distant key from ${before}, a bigger change of colour`;
 }
 
 function modulationText(previous: KeyEstimate, segment: KeyEstimate) {

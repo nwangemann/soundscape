@@ -9,6 +9,8 @@ import {
   type HarmonicFunction,
   type NumeralEstimate,
 } from '@/core/harmony.ts';
+import { keyLabel, keyOf, keyRelationLabel } from '@/core/explain.ts';
+import { isLowConfidence } from '@/core/confidence.ts';
 import { confidenceLevel, type ConfidenceLevel } from './confidence.ts';
 
 export { chordName, usesFlats };
@@ -216,6 +218,83 @@ export function sectionBands(sections: readonly SectionEstimate[], length: numbe
       description: `Section ${s.label}${repeats ? `, ${ordinal(occurrence)} time` : ''}, ${formatClock(s.start)} to ${formatClock(end)}`,
     });
   }
+  return bands;
+}
+
+/** One key segment on the timeline. `left` and `width` are shares of the whole timeline, 0–1. */
+export interface KeyBand {
+  readonly start: number;
+  readonly end: number;
+  readonly left: number;
+  readonly width: number;
+  /** "G major". */
+  readonly name: string;
+  /** How it relates to the key before it ("dominant", "relative minor"); absent for the first. */
+  readonly relation?: string;
+  /** The key or key-change explanation about this segment (see `explain`): "key:0", "modulation:2". */
+  readonly explanationId: string;
+  /** The key is uncertain (low confidence) and not set by the listener. */
+  readonly tentative: boolean;
+  readonly userSet: boolean;
+  /** "G major from 0:19 to 0:38, the dominant key of C major". */
+  readonly description: string;
+}
+
+/** "the dominant key of C major", "a whole step up from C major", for a band's description. */
+function relationPhrase(relation: string, before: string): string {
+  if (relation === 'dominant' || relation === 'subdominant')
+    return `the ${relation} key of ${before}`;
+  if (relation.startsWith('relative') || relation.startsWith('parallel')) {
+    return `the ${relation} of ${before}`;
+  }
+  return `a ${relation} from ${before}`;
+}
+
+/**
+ * Lay the key segments out along a timeline of `length` seconds, joining a segment to the one
+ * before it when both are the same key (as a corrected key can be). Each band names how its key
+ * relates to the one before and which explanation is about it. Segments past the end are dropped
+ * and the last one is clipped to it.
+ */
+export function keyBands(keys: readonly KeyEstimate[], length: number): KeyBand[] {
+  if (!(length > 0)) return [];
+  const runs: { segment: KeyEstimate; index: number; end: number }[] = [];
+  keys.forEach((segment, index) => {
+    const last = runs.at(-1);
+    if (last && last.segment.tonic === segment.tonic && last.segment.mode === segment.mode) {
+      last.end = Math.max(last.end, segment.end);
+    } else runs.push({ segment, index, end: segment.end });
+  });
+  const bands: KeyBand[] = [];
+  runs.forEach(({ segment, index, end: runEnd }, r) => {
+    const before = runs[r - 1]?.segment;
+    const start = Math.max(0, segment.start);
+    const end = Math.min(runEnd, length);
+    if (!(end > start)) return;
+    const name = keyLabel(segment.tonic, segment.mode);
+    const relation = before && keyRelationLabel(keyOf(before), keyOf(segment));
+    const userSet = segment.userSet === true;
+    const tentative = !userSet && isLowConfidence(segment.confidence);
+    const notes = [
+      before && relation && relationPhrase(relation, keyLabel(before.tonic, before.mode)),
+      tentative && 'uncertain',
+      userSet && 'set by you',
+    ].filter((note): note is string => typeof note === 'string');
+    bands.push({
+      start,
+      end,
+      left: start / length,
+      width: (end - start) / length,
+      name,
+      ...(relation && { relation }),
+      explanationId: `${before ? 'modulation' : 'key'}:${index}`,
+      tentative,
+      userSet,
+      description: [`${name} from ${formatClock(start)} to ${formatClock(end)}`, ...notes].join(
+        ', ',
+      ),
+    });
+  });
   return bands;
 }
 

@@ -9,6 +9,7 @@ import {
   flatsAt,
   focusMove,
   formatClock,
+  keyBands,
   layoutBlocks,
   sectionBands,
   timelineLength,
@@ -272,5 +273,52 @@ describe('sectionBands', () => {
     expect(bands).toHaveLength(1);
     expect(bands[0]?.width).toBe(1);
     expect(sectionBands([{ start: 0, end: 1, label: 'A' }], 0)).toEqual([]);
+  });
+});
+
+describe('keyBands', () => {
+  it('places each key, names how it relates to the one before and links its explanation', () => {
+    const bands = keyBands(
+      [
+        { start: 0, end: 20, tonic: 0, mode: 'major', confidence: 0.9 },
+        { start: 20, end: 30, tonic: 7, mode: 'major', confidence: 0.1 },
+        { start: 30, end: 50, tonic: 4, mode: 'minor', confidence: 0.1, userSet: true },
+      ],
+      40,
+    );
+    expect(bands.map((b) => [b.left, b.width, b.name, b.relation, b.explanationId])).toEqual([
+      [0, 0.5, 'C major', undefined, 'key:0'],
+      [0.5, 0.25, 'G major', 'dominant', 'modulation:1'],
+      [0.75, 0.25, 'E minor', 'relative minor', 'modulation:2'],
+    ]);
+    expect(bands.map((b) => b.description)).toEqual([
+      'C major from 0:00 to 0:20',
+      'G major from 0:20 to 0:30, the dominant key of C major, uncertain',
+      'E minor from 0:30 to 0:40, the relative minor of G major, set by you',
+    ]);
+    expect(bands.map((b) => [b.tentative, b.userSet])).toEqual([
+      [false, false],
+      [true, false],
+      [false, true],
+    ]);
+  });
+
+  it('joins a key to an equal one before it and drops keys past the end', () => {
+    const bands = keyBands(
+      [
+        { start: 0, end: 10, tonic: 2, mode: 'major' },
+        { start: 10, end: 20, tonic: 2, mode: 'major' },
+        { start: 20, end: 30, tonic: 3, mode: 'major' },
+        { start: 30, end: 40, tonic: 5, mode: 'major' },
+      ],
+      30,
+    );
+    expect(bands.map((b) => [b.start, b.end, b.name, b.relation, b.explanationId])).toEqual([
+      [0, 20, 'D major', undefined, 'key:0'],
+      [20, 30, 'Eb major', 'half step up', 'modulation:2'],
+    ]);
+    expect(bands[1]?.description).toBe('Eb major from 0:20 to 0:30, a half step up from D major');
+    expect(keyBands([], 10)).toEqual([]);
+    expect(keyBands([{ start: 0, end: 1, tonic: 0, mode: 'major' }], 0)).toEqual([]);
   });
 });
