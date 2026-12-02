@@ -310,15 +310,18 @@ describe('explain: cadences', () => {
     );
   });
 
-  it('groups a repeated cadence and says a loop may not end a phrase', () => {
-    const loop = analysisOf('G major', 'I V vi IV I V vi IV I V vi IV I');
-    const explanations = explain(loop);
-    const deceptive = explanations.find((e) => e.cadence === 'deceptive');
-    expect(deceptive?.at.map((s) => s.start)).toEqual([1, 5, 9]);
-    expect(deceptive?.text).toContain('It comes back 3 times');
-    // Authentic cadences repeat in written phrases too, so they get no loop note.
+  it('groups a repeated cadence', () => {
     const phrases = explain(analysisOf('C major', 'I V I V I V I'));
-    expect(phrases.find((e) => e.cadence === 'authentic')?.text).not.toContain('comes back');
+    const authentic = phrases.find((e) => e.cadence === 'authentic');
+    expect(authentic?.at.map((s) => s.start)).toEqual([1, 3, 5]);
+  });
+
+  it('explains half cadences and leaves out the motions inside a loop', () => {
+    const loop = explain(analysisOf('G major', 'I V vi IV I V vi IV I V vi IV I V'));
+    expect(loop.some((e) => e.cadence === 'deceptive' || e.cadence === 'plagal')).toBe(false);
+    const half = loop.find((e) => e.cadence === 'half');
+    expect(half?.title).toBe('Half cadence: I–V');
+    expect(half?.text).toContain('the phrase stops on V instead of home');
   });
 
   it('is tentative only when every occurrence rests on an uncertain chord', () => {

@@ -4,6 +4,7 @@ import { trackChords } from './chords.ts';
 import {
   findCadences,
   labelNumerals,
+  phraseEndsOf,
   type CadenceEstimate,
   type NumeralEstimate,
 } from './harmony.ts';
@@ -121,9 +122,10 @@ export function analyze(audio: Audio, options: AnalyzeOptions = {}): Analysis {
   const keys = refineKeysWithChords(trackKeys(chroma), chroma, chords);
   report('keys');
   const numerals = labelNumerals(chords, keys);
-  const cadences = findCadences(numerals);
   report('harmony');
   const sections = findSections(chroma, beats);
+  // Cadences read phrase position from the sections.
+  const cadences = findCadences(numerals, phraseEndsOf(sections));
   report('sections');
   return {
     keys,

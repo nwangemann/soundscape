@@ -3,7 +3,14 @@ import { PIECES } from '../testset/pieces';
 import { expandPiece } from '../testset/score';
 import type { ChordEstimate, KeyEstimate } from './analysis';
 import type { Chord } from './chord';
-import { findCadences, labelNumerals, romanNumeral, type KeyOf } from './harmony';
+import {
+  findCadences,
+  inLoop,
+  labelNumerals,
+  phraseFinals,
+  romanNumeral,
+  type KeyOf,
+} from './harmony';
 import { parseKey } from './mode';
 import { parseRoman } from './roman';
 
@@ -142,5 +149,55 @@ describe('findCadences', () => {
     if (!v || !i) throw new Error('expected two numerals');
     expect(findCadences([v, { ...i, start: 1.5, end: 2.5 }])).toEqual([]);
     expect(findCadences([v, { ...i, key: { tonic: 7, tonality: 'major' } }])).toEqual([]);
+  });
+
+  it('finds a half cadence where a phrase ends on V', () => {
+    // Two four-chord phrases: the first ends on V, the second on I.
+    const numerals = numeralsOf('C major', 'I vi IV V IV ii V I');
+    expect(findCadences(numerals, [4, 8])).toEqual([
+      { time: 3, type: 'half', from: 'IV', to: 'V' },
+      { time: 7, type: 'authentic', from: 'V', to: 'I' },
+    ]);
+    expect(findCadences(numerals).map((c) => c.type)).toEqual(['authentic']);
+  });
+
+  it('drops plagal and deceptive motions inside a loop unless they end a phrase', () => {
+    const pop = numeralsOf('G major', 'I V vi IV I V vi IV I V vi IV');
+    expect(findCadences(pop)).toEqual([]);
+    expect(findCadences(numeralsOf('D minor', 'i IV i IV i IV'))).toEqual([]);
+    // The loop's last IV–I closes the piece.
+    expect(findCadences(numeralsOf('E major', 'I IV iv I I IV iv I')).map((c) => c.time)).toEqual([
+      7,
+    ]);
+    // Not a loop: the hymn's plagal and deceptive motions stay.
+    expect(findCadences(numeralsOf('C major', 'I IV I V vi ii V I')).map((c) => c.type)).toEqual([
+      'plagal',
+      'deceptive',
+      'authentic',
+    ]);
+  });
+
+  it('finds the phrase-final chord near a boundary that misses a little', () => {
+    const numerals = numeralsOf('C major', 'I IV V vi');
+    expect([...phraseFinals(numerals, [3])]).toEqual([2]);
+    expect([...phraseFinals(numerals, [3.3])]).toEqual([2]);
+    expect([...phraseFinals(numerals, [2.8])]).toEqual([2]);
+    // Far from any chord end: nothing.
+    expect([...phraseFinals(numerals, [10])]).toEqual([]);
+  });
+
+  it('reads a boundary at a V–I change as the resolution ending the phrase', () => {
+    const numerals = numeralsOf('C major', 'I IV V I IV');
+    expect([...phraseFinals(numerals, [3])]).toEqual([3]);
+    expect(findCadences(numerals, [3, 5]).map((c) => c.type)).toEqual(['authentic']);
+    // Phrase ends known exactly keep the half cadence.
+    expect(findCadences(numerals, [3, 5], { exact: true }).map((c) => c.type)).toEqual(['half']);
+  });
+
+  it('spots loops of two to four chords, forward or back', () => {
+    const loop = numeralsOf('G major', 'I V vi IV I V vi IV');
+    expect(inLoop(loop, 2)).toBe(true);
+    expect(inLoop(loop, 6)).toBe(true);
+    expect(inLoop(numeralsOf('C major', 'I IV I V vi ii V I'), 1)).toBe(false);
   });
 });

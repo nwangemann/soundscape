@@ -1,6 +1,13 @@
 import type { Analysis, ChordEstimate, KeyEstimate } from './analysis.ts';
 import { sameChord, type Chord } from './chord.ts';
-import { findCadences, labelNumerals, romanNumeral, tonalityOf, type KeyOf } from './harmony.ts';
+import {
+  findCadences,
+  labelNumerals,
+  phraseEndsOf,
+  romanNumeral,
+  tonalityOf,
+  type KeyOf,
+} from './harmony.ts';
 import { neighbourKeys } from './key.ts';
 import type { Mode } from './mode.ts';
 
@@ -46,7 +53,12 @@ export function reharmonize(analysis: Analysis, chords: readonly ChordEstimate[]
   // Numerals are counted from the chords with repeats joined; the chords themselves stay one per
   // detected span, so the listener's edits keep pointing at the blocks they were made on.
   const numerals = labelNumerals(mergeRepeats(chords), analysis.keys ?? []);
-  return { ...analysis, chords, numerals, cadences: findCadences(numerals) };
+  return {
+    ...analysis,
+    chords,
+    numerals,
+    cadences: findCadences(numerals, phraseEndsOf(analysis.sections)),
+  };
 }
 
 /** A key as the listener names it: a tonic pitch class and a mode. */

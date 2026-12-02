@@ -27,7 +27,7 @@ import {
  * - mode: a chord that comes from the key's own mode (♭VII in mixolydian), which the major/minor
  *   numerals would call borrowed or chromatic;
  * - borrowed, secondary, chromatic: a chord with that harmonic function (see `romanNumeral`);
- * - cadence: an authentic, plagal or deceptive cadence.
+ * - cadence: an authentic, plagal, deceptive or half cadence.
  */
 export type ExplanationKind =
   'key' | 'modulation' | 'mode' | 'borrowed' | 'secondary' | 'chromatic' | 'cadence';
@@ -65,8 +65,6 @@ export interface Explanation {
   readonly numeral?: string;
 }
 
-/** A cadence repeated this often is part of a loop more than the end of a phrase. */
-const LOOP_REPEATS = 3;
 const SAME_TIME = 1e-6;
 const KIND_ORDER: readonly ExplanationKind[] = [
   'key',
@@ -353,6 +351,7 @@ const CADENCE_TITLES: Readonly<Record<CadenceType, string>> = {
   authentic: 'Authentic cadence',
   plagal: 'Plagal cadence',
   deceptive: 'Deceptive cadence',
+  half: 'Half cadence',
 };
 
 function cadenceText(c: CadenceEstimate, from: NumeralEstimate, to: NumeralEstimate) {
@@ -369,15 +368,12 @@ function cadenceText(c: CadenceEstimate, from: NumeralEstimate, to: NumeralEstim
     case 'deceptive':
       text = `${motion}: V promises the home chord, but the music steps to ${c.to} instead. The surprise avoids the full stop and keeps the phrase going.`;
       break;
+    case 'half':
+      text = `${motion}: the phrase stops on V instead of home, like a comma or a question. It sounds open and leans toward the next phrase to resolve it.`;
+      break;
   }
   return { title: `${CADENCE_TITLES[c.type]}: ${c.from}–${c.to}`, text };
 }
-
-/** Plagal and deceptive motions are common inside pop loops, where they may not end a phrase. */
-const loopNote = (type: CadenceType, count: number) =>
-  type !== 'authentic' && count >= LOOP_REPEATS
-    ? ` It comes back ${count} times: inside a repeating chord loop like this it may sound more like part of the pattern than the end of a phrase.`
-    : '';
 
 /**
  * Plain-language explanations of an analysis, from templates and rules: the key and any change of
@@ -484,7 +480,7 @@ export function explain(analysis: Analysis): Explanation[] {
       id: `cadence:${keyId(to.key)}:${cadence.type}:${cadence.from}-${cadence.to}`,
       kind: 'cadence',
       title: words.title,
-      text: (count) => words.text + loopNote(cadence.type, count),
+      text: () => words.text,
       span: spanOf(from.start, to.end, tentativeFor(to.start, from.start, to.start)),
       cadence: cadence.type,
     });

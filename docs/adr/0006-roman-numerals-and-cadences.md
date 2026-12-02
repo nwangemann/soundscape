@@ -1,6 +1,6 @@
 # 6. Roman numerals and cadences: rules on top of the detected key and chords
 
-- Status: accepted
+- Status: accepted; cadence rules amended by [ADR 0019](0019-phrase-aware-cadences.md)
 - Date: 2026-11-29
 
 ## Context

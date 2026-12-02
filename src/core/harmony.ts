@@ -177,13 +177,14 @@ export function labelNumerals(
 }
 
 /**
- * Cadence types found from chord pairs:
- * - authentic: V → I (or V → i);
- * - plagal: IV → I (or iv → I, iv → i);
- * - deceptive: V → vi in major, V → VI in minor.
- * Half cadences (a phrase ending on V) need phrase boundaries and are not detected yet.
+ * Cadence types:
+ * - authentic: V → I (or V → i), anywhere in a phrase;
+ * - plagal: IV → I (or iv → I, iv → i), and deceptive: V → vi in major, V → VI in minor. Inside a
+ *   short repeating chord loop (I–V–vi–IV, i–IV) these motions are part of the pattern, so there
+ *   they count only when they end a phrase;
+ * - half: a phrase that ends on V.
  */
-export type CadenceType = 'authentic' | 'plagal' | 'deceptive';
+export type CadenceType = 'authentic' | 'plagal' | 'deceptive' | 'half';
 
 export interface CadenceEstimate {
   /** Start of the arrival chord, in seconds. */
@@ -193,7 +194,17 @@ export interface CadenceEstimate {
   readonly to: string;
 }
 
-function cadenceType(from: string, to: string, tonality: Tonality): CadenceType | undefined {
+/**
+ * A phrase-final chord ends within `PHRASE_TOLERANCE` seconds of the phrase end; a V–I change
+ * within `PHRASE_LEAD` of it counts as the resolution ending the phrase (see `phraseFinals`).
+ */
+export const PHRASE_TOLERANCE = 1.5;
+export const PHRASE_LEAD = 0.75;
+
+/** Loops of up to this many chords are vamps, whose plagal and deceptive motions need a phrase end. */
+export const MAX_LOOP = 4;
+
+function pairType(from: string, to: string, tonality: Tonality): CadenceType | undefined {
   const home = to === 'I' || to === 'i';
   if (from === 'V' && home) return 'authentic';
   if ((from === 'IV' || from === 'iv') && home) return 'plagal';
@@ -201,20 +212,131 @@ function cadenceType(from: string, to: string, tonality: Tonality): CadenceType 
   return undefined;
 }
 
+const isHome = (n: NumeralEstimate) => n.numeral === 'I' || n.numeral === 'i';
+
 /**
- * Cadences between consecutive numerals in the same key that touch in time (no "N" between).
- * Pop loops such as I–V–vi–IV report their V–vi as deceptive: the motion is the same, though
- * a listener may not hear it as a phrase ending.
+ * Indices of the phrase-final numerals. For each phrase end, the numeral whose end lies nearest to
+ * it, within `PHRASE_TOLERANCE`. Unless the ends are `exact`, a V answered by the home chord
+ * starting within `PHRASE_LEAD` of the phrase end gives way to the home chord: detected section
+ * boundaries miss by a beat or two either way, and at a V–I change the resolution is the safer
+ * reading.
  */
-export function findCadences(numerals: readonly NumeralEstimate[]): CadenceEstimate[] {
+export function phraseFinals(
+  numerals: readonly NumeralEstimate[],
+  phraseEnds: readonly number[],
+  exact = false,
+): Set<number> {
+  const out = new Set<number>();
+  for (const end of phraseEnds) {
+    let best = -1;
+    numerals.forEach((n, i) => {
+      const distance = Math.abs(n.end - end);
+      if (distance > PHRASE_TOLERANCE) return;
+      const current = numerals[best];
+      if (!current || distance < Math.abs(current.end - end)) best = i;
+    });
+    const n = numerals[best];
+    const next = numerals[best + 1];
+    if (
+      !exact &&
+      n?.numeral === 'V' &&
+      next &&
+      isHome(next) &&
+      Math.abs(n.end - next.start) < 1e-6 &&
+      Math.abs(next.start - end) <= PHRASE_LEAD
+    ) {
+      best++;
+    }
+    if (best >= 0) out.add(best);
+  }
+  return out;
+}
+
+/** Consecutive numerals with the same name and key, touching in time, joined into one. */
+export function joinRepeats(numerals: readonly NumeralEstimate[]): NumeralEstimate[] {
+  const out: NumeralEstimate[] = [];
+  for (const n of numerals) {
+    const last = out.at(-1);
+    if (
+      last &&
+      last.numeral === n.numeral &&
+      last.key.tonic === n.key.tonic &&
+      last.key.tonality === n.key.tonality &&
+      Math.abs(last.end - n.start) < 1e-6
+    ) {
+      out[out.length - 1] = { ...last, end: n.end };
+    } else out.push(n);
+  }
+  return out;
+}
+
+/**
+ * Whether the motion from numeral `i - 1` to `i` sits in a short loop: with repeats joined, both
+ * chords fall in a stretch that plays a cycle of 2 to `MAX_LOOP` chords at least twice in a row.
+ * Chords are compared by root and quality, so a key change misplaced inside the loop does not
+ * hide it.
+ */
+export function inLoop(numerals: readonly NumeralEstimate[], i: number): boolean {
+  const names: string[] = [];
+  let at = -1;
+  numerals.forEach((n, j) => {
+    const name = `${n.chord.root}:${triadOf(n.chord) ?? n.chord.quality}`;
+    if (names.at(-1) !== name) names.push(name);
+    if (j === i - 1) at = names.length - 1;
+  });
+  if (at < 0) return false;
+  for (let p = 2; p <= MAX_LOOP; p++) {
+    // Runs of j where names[j] repeats p chords later; a run of p or more covers two cycles,
+    // from its first j to its last j + p.
+    let run = 0;
+    for (let j = 0; j + p <= names.length; j++) {
+      if (j + p < names.length && names[j] === names[j + p]) {
+        run++;
+        continue;
+      }
+      const first = j - run;
+      if (run >= p && first <= at && at + 1 <= j - 1 + p) return true;
+      run = 0;
+    }
+  }
+  return false;
+}
+
+/**
+ * Cadences between consecutive numerals in the same key that touch in time (no "N" between, and
+ * repeats of one chord joined), read
+ * against the phrase ends (in practice the ends of the detected sections; none means one phrase
+ * ending with the last chord; `exact` for phrase ends known exactly, such as a ground truth's, see
+ * `phraseFinals`). A motion from a phrase-final chord into the next phrase is not a
+ * cadence: the phrase has already closed there, on a half cadence if that chord is V.
+ */
+export function findCadences(
+  given: readonly NumeralEstimate[],
+  phraseEnds: readonly number[] = [],
+  { exact = false }: { readonly exact?: boolean } = {},
+): CadenceEstimate[] {
+  const numerals = joinRepeats(given);
+  const ends = phraseEnds.length > 0 ? phraseEnds : numerals.slice(-1).map((n) => n.end);
+  const finals = phraseFinals(numerals, ends, exact);
   const out: CadenceEstimate[] = [];
   for (let i = 1; i < numerals.length; i++) {
     const a = numerals[i - 1];
     const b = numerals[i];
     if (!a || !b || Math.abs(a.end - b.start) > 1e-6) continue;
     if (a.key.tonic !== b.key.tonic || a.key.tonality !== b.key.tonality) continue;
-    const type = cadenceType(a.numeral, b.numeral, b.key.tonality);
-    if (type) out.push({ time: b.start, type, from: a.numeral, to: b.numeral });
+    if (b.numeral === 'V' && finals.has(i)) {
+      out.push({ time: b.start, type: 'half', from: a.numeral, to: b.numeral });
+      continue;
+    }
+    if (finals.has(i - 1)) continue;
+    const type = pairType(a.numeral, b.numeral, b.key.tonality);
+    if (!type) continue;
+    if (type !== 'authentic' && !finals.has(i) && inLoop(numerals, i)) continue;
+    out.push({ time: b.start, type, from: a.numeral, to: b.numeral });
   }
   return out;
 }
+
+/** The phrase ends an analysis offers: the ends of its sections. */
+export const phraseEndsOf = (sections: readonly { readonly end: number }[] | undefined) =>
+  (sections ?? []).map((s) => s.end);

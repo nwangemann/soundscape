@@ -466,6 +466,10 @@ body {
   color: #e3b341;
 }
 
+.cadence[data-type='half'] {
+  color: #d2a8ff;
+}
+
 .playhead {
   position: absolute;
   top: 0;
@@ -626,6 +630,10 @@ body {
 
 .explanation[data-cadence='deceptive'] {
   border-left-color: #e3b341;
+}
+
+.explanation[data-cadence='half'] {
+  border-left-color: #d2a8ff;
 }
 
 .explanation[data-tentative] {

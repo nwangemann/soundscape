@@ -1,7 +1,7 @@
 import { analyze, type Analysis, type Audio } from '../core/analysis.ts';
 import { findCadences, labelNumerals } from '../core/harmony.ts';
 import type { GroundTruth } from '../testset/score.ts';
-import { referenceNumerals } from './metrics.ts';
+import { referenceCadences, referenceNumerals } from './metrics.ts';
 
 /** Something the harness can score. Only the oracle looks at the ground truth. */
 export type Analyzer = (audio: Audio, truth: GroundTruth) => Analysis;
@@ -19,7 +19,7 @@ export const ANALYZERS = {
       chord: { root, quality },
     })),
     numerals: referenceNumerals(truth),
-    cadences: findCadences(referenceNumerals(truth)),
+    cadences: referenceCadences(truth),
     tempo: truth.bpm,
     beats: truth.beats,
     ...(truth.sections && { sections: truth.sections }),

@@ -3,6 +3,7 @@ import type { Chord } from '../core/chord.ts';
 import {
   findCadences,
   labelNumerals,
+  phraseEndsOf,
   type CadenceEstimate,
   type NumeralEstimate,
 } from '../core/harmony.ts';
@@ -321,12 +322,21 @@ export interface CadenceScore {
   readonly estimated: number;
 }
 
+/**
+ * Reference cadences: the reference numerals read against the true phrase ends, else the true
+ * sections, else as one phrase.
+ */
+export const referenceCadences = (truth: GroundTruth) =>
+  findCadences(referenceNumerals(truth), truth.phrases ?? phraseEndsOf(truth.sections), {
+    exact: true,
+  });
+
 /** Match cadences one to one by type, greedily in time, within the window. */
 export function scoreCadences(
   truth: GroundTruth,
   estimates: readonly CadenceEstimate[],
 ): CadenceScore {
-  const reference = findCadences(referenceNumerals(truth));
+  const reference = referenceCadences(truth);
   const used = new Set<number>();
   let hits = 0;
   for (const cadence of estimates) {

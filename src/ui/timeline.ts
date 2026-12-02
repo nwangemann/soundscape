@@ -153,6 +153,7 @@ const CADENCE_NAMES: Readonly<Record<CadenceType, string>> = {
   authentic: 'Authentic',
   plagal: 'Plagal',
   deceptive: 'Deceptive',
+  half: 'Half',
 };
 
 export function cadenceMarks(cadences: readonly CadenceEstimate[], length: number): CadenceMark[] {

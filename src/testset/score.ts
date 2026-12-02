@@ -91,6 +91,11 @@ export interface GroundTruth {
   readonly chords: readonly TimedChord[];
   /** The form, for pieces annotated with it; absent otherwise. */
   readonly sections?: readonly TimedSection[];
+  /**
+   * Where phrases end, in seconds: the end of each pass through each written run of chords.
+   * Absent for recordings annotated without them.
+   */
+  readonly phrases?: readonly number[];
 }
 
 /** Silence before the first chord, so detectors cannot assume the music starts at zero. */
@@ -104,6 +109,7 @@ export function expandPiece(piece: Piece): GroundTruth {
   const keys: TimedKey[] = [];
   const chords: TimedChord[] = [];
   const sections: TimedSection[] = [];
+  const phrases: number[] = [];
   let beat = 0;
 
   for (const section of piece.sections) {
@@ -127,6 +133,7 @@ export function expandPiece(piece: Piece): GroundTruth {
           key: section.key,
         });
       }
+      phrases.push(LEAD_IN_SECONDS + beat * beatSeconds);
     }
     const end = LEAD_IN_SECONDS + beat * beatSeconds;
     if (section.label !== undefined) sections.push({ start: sectionStart, end, label: section.label });
@@ -152,5 +159,6 @@ export function expandPiece(piece: Piece): GroundTruth {
     keys,
     chords,
     ...(sections.length > 0 && { sections }),
+    phrases,
   };
 }
