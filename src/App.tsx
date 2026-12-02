@@ -2,7 +2,7 @@ import { useMemo, useReducer, useRef, useState } from 'react';
 import type { Analysis } from '@/core/analysis.ts';
 import { explain, type ExplanationSpan } from '@/core/explain.ts';
 import { correctedAnalysis, correctionsReducer } from '@/ui/corrections.ts';
-import { describeError, rejectFile, stageLabel } from '@/ui/files.ts';
+import { describeError, isMidiFile, rejectFile, stageLabel } from '@/ui/files.ts';
 import { SAMPLE, sampleUrl } from '@/ui/sample.ts';
 import { ChordTimeline, type ChordTimelineHandle } from '@/ui/ChordTimeline.tsx';
 import { ExplanationPanel } from '@/ui/ExplanationPanel.tsx';
@@ -40,14 +40,15 @@ export function App() {
       setState({ kind: 'error', message: rejection });
       return;
     }
-    let stage: ProgressStage = 'decoding';
+    let stage: ProgressStage = isMidiFile(file) ? 'reading' : 'decoding';
     setState({ kind: 'working', name: file.name, stage, fraction: 0 });
     try {
       const result = await analyzeFile(file, (next, fraction) => {
         stage = next;
         setState({ kind: 'working', name: file.name, stage: next, fraction });
       });
-      audioUrl.current = URL.createObjectURL(file);
+      // A MIDI file plays as its notes rendered by the worker; audio plays as it is.
+      audioUrl.current = URL.createObjectURL(result.audio ?? file);
       setState({
         kind: 'done',
         name: file.name,

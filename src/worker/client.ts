@@ -1,7 +1,8 @@
-// Main-thread side of the analysis: decode a file with Web Audio, hand the channels to the
-// worker and resolve with its result. Nothing leaves the device.
-import type { Analysis, AnalysisStage } from '@/core/analysis.ts';
-import type { AnalyzeRequest, WorkerMessage } from './protocol.ts';
+// Main-thread side of the analysis: decode a file with Web Audio (or pass a MIDI file's bytes),
+// hand it to the worker and resolve with its result. Nothing leaves the device.
+import type { Analysis } from '@/core/analysis.ts';
+import { isMidiFile } from '@/ui/files.ts';
+import type { AnalyzeRequest, WorkerMessage, WorkerRequest, WorkerStage } from './protocol.ts';
 
 export interface DecodedAudio {
   readonly channels: Float32Array[];
@@ -11,11 +12,13 @@ export interface DecodedAudio {
 
 export interface AnalysisResult {
   readonly analysis: Analysis;
-  /** Time spent in the worker (mono mix and analysis), in seconds. */
+  /** Time spent in the worker (mono mix or MIDI reading, and analysis), in seconds. */
   readonly seconds: number;
+  /** For a MIDI file, its notes rendered as a WAV for playback. */
+  readonly audio?: Blob;
 }
 
-export type ProgressStage = 'decoding' | 'mono' | AnalysisStage;
+export type ProgressStage = 'decoding' | WorkerStage;
 export type ProgressListener = (stage: ProgressStage, fraction: number) => void;
 
 /**
@@ -35,9 +38,10 @@ export async function decodeAudio(bytes: ArrayBuffer): Promise<DecodedAudio> {
   return { channels, sampleRate: buffer.sampleRate, duration: buffer.duration };
 }
 
-/** Run the analysis in a new worker, which ends when the analysis does. */
-export function analyzeInWorker(
-  audio: DecodedAudio,
+/** Run one request in a new worker, which ends when the analysis does. */
+function runWorker(
+  request: WorkerRequest,
+  transfer: Transferable[],
   onProgress?: ProgressListener,
 ): Promise<AnalysisResult> {
   const worker = new Worker(new URL('./analysis.worker.ts', import.meta.url), {
@@ -50,34 +54,59 @@ export function analyzeInWorker(
       if (message.type === 'progress') onProgress?.(message.stage, message.fraction);
       else {
         worker.terminate();
-        if (message.type === 'result')
-          resolve({ analysis: message.analysis, seconds: message.seconds });
-        else reject(new Error(message.message));
+        if (message.type === 'result') {
+          resolve({
+            analysis: message.analysis,
+            seconds: message.seconds,
+            ...(message.audio && { audio: new Blob([message.audio], { type: 'audio/wav' }) }),
+          });
+        } else {
+          const error = new Error(message.message);
+          if (message.input) error.name = 'MidiError';
+          reject(error);
+        }
       }
     });
     worker.addEventListener('error', (event) => {
       worker.terminate();
       reject(new Error(event.message || 'The analysis worker failed to start'));
     });
-    const request: AnalyzeRequest = {
-      type: 'analyze',
-      channels: audio.channels,
-      sampleRate: audio.sampleRate,
-    };
-    worker.postMessage(
-      request,
-      audio.channels.map((channel) => channel.buffer as ArrayBuffer),
-    );
+    worker.postMessage(request, transfer);
   });
 }
 
-/** Decode a file and analyse it off the main thread, reporting progress from 0 to 1. */
-export async function analyzeFile(
-  file: Blob,
+/** Run the analysis of decoded audio in a new worker. */
+export function analyzeInWorker(
+  audio: DecodedAudio,
   onProgress?: ProgressListener,
-): Promise<AnalysisResult & { readonly duration: number }> {
+): Promise<AnalysisResult> {
+  const request: AnalyzeRequest = {
+    type: 'analyze',
+    channels: audio.channels,
+    sampleRate: audio.sampleRate,
+  };
+  return runWorker(
+    request,
+    audio.channels.map((channel) => channel.buffer as ArrayBuffer),
+    onProgress,
+  );
+}
+
+/**
+ * Analyse a file off the main thread, reporting progress from 0 to 1. Audio is decoded here
+ * first; a MIDI file goes to the worker as bytes, and its result carries the notes rendered as a
+ * WAV (`audio`) for playback.
+ */
+export async function analyzeFile(
+  file: Blob & { readonly name?: string },
+  onProgress?: ProgressListener,
+): Promise<AnalysisResult> {
+  if (isMidiFile({ name: file.name ?? '', type: file.type })) {
+    onProgress?.('reading', 0);
+    const bytes = await file.arrayBuffer();
+    return runWorker({ type: 'analyze-midi', bytes }, [bytes], onProgress);
+  }
   onProgress?.('decoding', 0);
   const audio = await decodeAudio(await file.arrayBuffer());
-  const result = await analyzeInWorker(audio, onProgress);
-  return { ...result, duration: audio.duration };
+  return analyzeInWorker(audio, onProgress);
 }

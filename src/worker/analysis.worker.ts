@@ -1,31 +1,74 @@
-// Runs the analysis off the main thread: mixes the decoded channels to mono, then calls
-// `analyze()`, posting progress after each stage and the result at the end.
-import { analyze } from '@/core/analysis.ts';
+// Runs the analysis off the main thread. Audio: mixes the decoded channels to mono, then calls
+// `analyze()`. MIDI: reads the file, calls `analyzeScore()`, then renders the notes with the
+// project's own synth to a WAV for playback. Progress is posted after each stage, then the result.
+import { analyze, analyzeScore, type AnalyzeOptions } from '@/core/analysis.ts';
+import { readMidi, type Score } from '@/core/midi.ts';
 import { mixToMono } from '@/core/mono.ts';
-import type { AnalyzeRequest, WorkerMessage } from './protocol.ts';
+import { DEFAULT_SAMPLE_RATE, render } from '@/testset/synth.ts';
+import { encodeWav } from '@/testset/wav.ts';
+import type { WorkerMessage, WorkerRequest } from './protocol.ts';
 
 // The project compiles against the DOM lib, so give the worker scope just the two members used.
 interface WorkerScope {
-  postMessage(message: WorkerMessage): void;
-  addEventListener(type: 'message', listener: (event: MessageEvent<AnalyzeRequest>) => void): void;
+  postMessage(message: WorkerMessage, transfer?: Transferable[]): void;
+  addEventListener(type: 'message', listener: (event: MessageEvent<WorkerRequest>) => void): void;
 }
 const scope = self as unknown as WorkerScope;
 // A worker's postMessage has no target origin; the rule is for window.postMessage.
 // oxlint-disable-next-line unicorn/require-post-message-target-origin
-const post = (message: WorkerMessage) => scope.postMessage(message);
+const post = (message: WorkerMessage, transfer: Transferable[] = []) =>
+  scope.postMessage(message, transfer);
+
+const progress: AnalyzeOptions = {
+  onProgress: ({ stage, fraction }) => post({ type: 'progress', stage, fraction }),
+};
+
+/** The score's pitched notes as the synth plays them (drums are not in the score). */
+function playback(score: Score): ArrayBuffer {
+  const notes = score.notes.map((n) => ({
+    start: n.start,
+    duration: n.end - n.start,
+    midi: n.pitch,
+    velocity: n.velocity,
+  }));
+  const samples = render({ notes, drums: [] }, score.duration + 1, DEFAULT_SAMPLE_RATE);
+  return encodeWav(samples, DEFAULT_SAMPLE_RATE).buffer as ArrayBuffer;
+}
 
 scope.addEventListener('message', (event) => {
-  const { channels, sampleRate } = event.data;
+  const request = event.data;
+  const started = performance.now();
+  const seconds = () => (performance.now() - started) / 1000;
+  if (request.type === 'analyze-midi') {
+    let score: Score;
+    try {
+      post({ type: 'progress', stage: 'reading', fraction: 0 });
+      score = readMidi(new Uint8Array(request.bytes));
+    } catch (error) {
+      post({ type: 'error', message: messageOf(error), input: true });
+      return;
+    }
+    try {
+      const analysis = analyzeScore(score, progress);
+      const elapsed = seconds();
+      post({ type: 'progress', stage: 'rendering', fraction: 1 });
+      const audio = playback(score);
+      post({ type: 'result', analysis, seconds: elapsed, audio }, [audio]);
+    } catch (error) {
+      post({ type: 'error', message: messageOf(error) });
+    }
+    return;
+  }
   try {
-    const started = performance.now();
-    const samples = mixToMono(channels);
+    const samples = mixToMono(request.channels);
     post({ type: 'progress', stage: 'mono', fraction: 0 });
-    const analysis = analyze(
-      { samples, sampleRate },
-      { onProgress: ({ stage, fraction }) => post({ type: 'progress', stage, fraction }) },
-    );
-    post({ type: 'result', analysis, seconds: (performance.now() - started) / 1000 });
+    const analysis = analyze({ samples, sampleRate: request.sampleRate }, progress);
+    post({ type: 'result', analysis, seconds: seconds() });
   } catch (error) {
-    post({ type: 'error', message: error instanceof Error ? error.message : String(error) });
+    post({ type: 'error', message: messageOf(error) });
   }
 });
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

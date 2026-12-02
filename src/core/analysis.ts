@@ -1,5 +1,5 @@
 import type { Chord } from './chord.ts';
-import { chromagram } from './chroma.ts';
+import { chromagram, type Chromagram } from './chroma.ts';
 import { trackChords } from './chords.ts';
 import {
   findCadences,
@@ -11,6 +11,7 @@ import {
 import { estimateTempo, tempoFromBeats, trackBeats } from './beat.ts';
 import { refineKeysWithChords, trackKeys } from './key.ts';
 import { onsetEnvelope } from './onset.ts';
+import { noteChromagram, type Score } from './midi.ts';
 import { findSections } from './sections.ts';
 import type { Mode } from './mode.ts';
 
@@ -104,11 +105,7 @@ export interface AnalyzeOptions {
 
 /** Analyse a recording: key, chords with Roman numerals and cadences, tempo and beats, and the form. */
 export function analyze(audio: Audio, options: AnalyzeOptions = {}): Analysis {
-  const report = (stage: AnalysisStage) =>
-    options.onProgress?.({
-      stage,
-      fraction: (ANALYSIS_STAGES.indexOf(stage) + 1) / ANALYSIS_STAGES.length,
-    });
+  const report = reporter(options);
   const chroma = chromagram(audio);
   report('chroma');
   const onsets = onsetEnvelope(audio);
@@ -117,6 +114,38 @@ export function analyze(audio: Audio, options: AnalyzeOptions = {}): Analysis {
   const beats = rough === undefined ? [] : trackBeats(onsets, rough);
   const tempo = tempoFromBeats(beats) ?? rough;
   report('beats');
+  return analyzeChroma(chroma, beats, tempo, report);
+}
+
+/**
+ * Analyse a score read from a MIDI file (see `readMidi`): the same chords, keys, harmony and
+ * sections as `analyze()`, from a chromagram of the notes and the file's own beats and tempo, so
+ * nothing is guessed from sound.
+ */
+export function analyzeScore(score: Score, options: AnalyzeOptions = {}): Analysis {
+  const report = reporter(options);
+  const chroma = noteChromagram(score.notes, score.duration);
+  report('chroma');
+  const beats = score.beats;
+  report('beats');
+  return analyzeChroma(chroma, beats, tempoFromBeats(beats), report);
+}
+
+function reporter(options: AnalyzeOptions) {
+  return (stage: AnalysisStage) =>
+    options.onProgress?.({
+      stage,
+      fraction: (ANALYSIS_STAGES.indexOf(stage) + 1) / ANALYSIS_STAGES.length,
+    });
+}
+
+/** Chords, keys, numerals and cadences, and sections from a chromagram and beats. */
+function analyzeChroma(
+  chroma: Chromagram,
+  beats: readonly number[],
+  tempo: number | undefined,
+  report: (stage: AnalysisStage) => void,
+): Analysis {
   const chords = trackChords(chroma, beats);
   report('chords');
   const keys = refineKeysWithChords(trackKeys(chroma), chroma, chords);

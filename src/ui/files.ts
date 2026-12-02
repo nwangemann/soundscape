@@ -30,6 +30,17 @@ const AUDIO_EXTENSIONS = new Set([
   'webm',
 ]);
 
+const MIDI_EXTENSIONS = new Set(['mid', 'midi']);
+
+/** Whether a file is a Standard MIDI File, by its MIME type or extension. */
+export function isMidiFile(file: Pick<FileInfo, 'name' | 'type'>): boolean {
+  return (
+    file.type === 'audio/midi' ||
+    file.type === 'audio/x-midi' ||
+    MIDI_EXTENSIONS.has(extension(file.name))
+  );
+}
+
 function extension(name: string): string {
   const dot = name.lastIndexOf('.');
   return dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
@@ -43,8 +54,8 @@ function extension(name: string): string {
 export function rejectFile(file: FileInfo): string | undefined {
   if (file.size === 0) return `${file.name} is empty.`;
   const audioType = file.type.startsWith('audio/') || file.type === 'video/mp4';
-  if (!audioType && !AUDIO_EXTENSIONS.has(extension(file.name)))
-    return `${file.name} doesn't look like an audio file. Try a WAV, MP3, M4A, FLAC or OGG file.`;
+  if (!audioType && !AUDIO_EXTENSIONS.has(extension(file.name)) && !isMidiFile(file))
+    return `${file.name} doesn't look like an audio or MIDI file. Try a WAV, MP3, M4A, FLAC, OGG or MIDI file.`;
   return undefined;
 }
 
@@ -60,6 +71,13 @@ function errorName(error: unknown): string {
  */
 export function describeError(error: unknown, file: FileInfo, stage: ProgressStage): string {
   const name = errorName(error);
+  if (name === 'MidiError') {
+    const detail =
+      typeof error === 'object' && error !== null && 'message' in error
+        ? String(error.message)
+        : '';
+    return `${file.name} couldn't be read as a MIDI file. ${detail}`.trim();
+  }
   if (name === 'QuotaExceededError' || name === 'RangeError')
     return `${file.name} is too long to analyse in this browser: it ran out of memory. Try a shorter excerpt.`;
   if (stage === 'decoding' || name === 'EncodingError')
@@ -68,8 +86,10 @@ export function describeError(error: unknown, file: FileInfo, stage: ProgressSta
   return `The analysis of ${file.name} stopped with an error: ${detail}`;
 }
 
-const STEP_LABELS: Record<'decoding' | AnalysisStage, string> = {
+const STEP_LABELS: Record<'decoding' | 'reading' | 'rendering' | AnalysisStage, string> = {
   decoding: 'Decoding the audio',
+  reading: 'Reading the MIDI file',
+  rendering: 'Rendering the notes for playback',
   chroma: 'Measuring pitch content',
   onsets: 'Finding note onsets',
   beats: 'Tracking the beat',
@@ -84,7 +104,9 @@ const STEP_LABELS: Record<'decoding' | AnalysisStage, string> = {
  * stage is reported as it ends, so the line names the stage that runs next.
  */
 export function stageLabel(stage: ProgressStage): string {
-  if (stage === 'decoding') return STEP_LABELS.decoding;
+  if (stage === 'decoding' || stage === 'reading' || stage === 'rendering') {
+    return STEP_LABELS[stage];
+  }
   if (stage === 'mono') return STEP_LABELS.chroma;
   const next = ANALYSIS_STAGES[ANALYSIS_STAGES.indexOf(stage) + 1];
   return next ? STEP_LABELS[next] : 'Finishing';

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { renderClip } from './clip.ts';
+import { renderClip, renderMidiClip } from './clip.ts';
 
 const clip = renderClip('pop-01-g-axis');
 const modulation = renderClip('mod-01-c-to-g-pivot');
@@ -95,7 +95,7 @@ test('a dropped file that is not audio is refused in plain words', async ({ page
   await page.goto('/');
   await dropFile(page, 'notes.txt', 'text/plain', Buffer.from('not music'));
   await expect(page.getByRole('alert')).toHaveText(
-    "notes.txt doesn't look like an audio file. Try a WAV, MP3, M4A, FLAC or OGG file.",
+    "notes.txt doesn't look like an audio or MIDI file. Try a WAV, MP3, M4A, FLAC, OGG or MIDI file.",
   );
 });
 
@@ -495,4 +495,54 @@ test('the key strip maps the keys over time and opens their explanations', async
     .click();
   await expect(keys.first()).toHaveAttribute('aria-pressed', 'true');
   await expect(keys.last()).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('a MIDI file is analysed from its notes and plays them back', async ({ page, context }) => {
+  const midi = renderMidiClip('pop-01-g-axis');
+  const fetched: string[] = [];
+  context.on('request', (request) => fetched.push(request.url()));
+  await page.goto('/');
+  const loaded = fetched.length;
+  await page.getByLabel('Audio file').setInputFiles({
+    name: `${midi.piece.id}.mid`,
+    mimeType: 'audio/midi',
+    buffer: midi.midi,
+  });
+
+  const header = page.getByRole('status', { name: 'Analysis results' });
+  await expect(header).toBeVisible({ timeout: 30_000 });
+  await expect(header.getByRole('heading')).toHaveText(`${midi.piece.id}.mid`);
+  await expect(header.getByRole('definition')).toHaveText([
+    /^G major/,
+    `${midi.piece.bpm} BPM`,
+    /^\d+(?:\.\d)? s$/,
+  ]);
+
+  const timeline = page.getByRole('region', { name: 'Chord timeline' });
+  const names = timeline.getByRole('list', { name: 'Chords' }).locator('.chord-name');
+  await expect(names.first()).toHaveText('G');
+  expect(await names.allTextContents()).toEqual(expect.arrayContaining(['G', 'D', 'Em', 'C']));
+  // The notes are rendered on the device to a WAV the player reads from a blob: URL.
+  const audio = timeline.locator('audio');
+  await expect(audio).toHaveAttribute('src', /^blob:/);
+  await expect
+    .poll(() => audio.evaluate((element: { duration: number }) => element.duration))
+    .toBeGreaterThan(30);
+  for (const url of fetched.slice(loaded)) {
+    if (url.startsWith('blob:')) continue;
+    expect(new URL(url).pathname).toMatch(/^\/assets\/analysis\.worker-[\w-]+\.js$/);
+  }
+});
+
+test('a damaged MIDI file gets a plain message', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Audio file').setInputFiles({
+    name: 'broken.mid',
+    mimeType: 'audio/midi',
+    buffer: Buffer.from('MThd but not really a MIDI file'),
+  });
+  await expect(page.getByRole('alert')).toContainText(
+    "broken.mid couldn't be read as a MIDI file.",
+  );
+  await expect(page.getByLabel('Audio file')).toBeEnabled();
 });

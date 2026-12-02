@@ -23,6 +23,7 @@
     "import:fma": "node scripts/import-fma.ts"
   },
   "dependencies": {
+    "@tonejs/midi": "^2.0.28",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

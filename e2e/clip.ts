@@ -1,6 +1,7 @@
 import { arrange } from '../src/testset/arrange.ts';
 import { PIECES } from '../src/testset/pieces.ts';
-import { expandPiece } from '../src/testset/score.ts';
+import { midiFromArrangement } from '../src/testset/midi.ts';
+import { expandPiece, LEAD_IN_SECONDS } from '../src/testset/score.ts';
 import { DEFAULT_SAMPLE_RATE, render } from '../src/testset/synth.ts';
 import { encodeWav } from '../src/testset/wav.ts';
 
@@ -14,4 +15,13 @@ export function renderClip(id: string) {
   const truth = expandPiece(piece);
   const samples = render(arrange(piece, truth), truth.duration, DEFAULT_SAMPLE_RATE);
   return { piece, wav: Buffer.from(encodeWav(samples, DEFAULT_SAMPLE_RATE)) };
+}
+
+/** The same piece as a MIDI file, starting on its first beat (no lead-in). */
+export function renderMidiClip(id: string) {
+  const piece = PIECES.find((p) => p.id === id);
+  if (!piece) throw new Error(`No test piece ${id}`);
+  const truth = expandPiece(piece);
+  const midi = midiFromArrangement(arrange(piece, truth), piece.bpm, LEAD_IN_SECONDS);
+  return { piece, midi: Buffer.from(midi) };
 }

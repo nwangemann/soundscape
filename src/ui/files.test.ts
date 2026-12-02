@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeError, firstFile, rejectFile, stageLabel } from './files.ts';
+import { describeError, firstFile, isMidiFile, rejectFile, stageLabel } from './files.ts';
 
 const file = (name: string, type = '', size = 1000) => ({ name, type, size });
 
@@ -16,10 +16,19 @@ describe('rejectFile', () => {
 
   it('rejects other files in plain words', () => {
     expect(rejectFile(file('notes.txt', 'text/plain'))).toBe(
-      "notes.txt doesn't look like an audio file. Try a WAV, MP3, M4A, FLAC or OGG file.",
+      "notes.txt doesn't look like an audio or MIDI file. Try a WAV, MP3, M4A, FLAC, OGG or MIDI file.",
     );
-    expect(rejectFile(file('photo.jpg', 'image/jpeg'))).toMatch(/doesn't look like an audio file/);
-    expect(rejectFile(file('README'))).toMatch(/doesn't look like an audio file/);
+    expect(rejectFile(file('photo.jpg', 'image/jpeg'))).toMatch(/doesn't look like an audio/);
+    expect(rejectFile(file('README'))).toMatch(/doesn't look like an audio/);
+  });
+
+  it('accepts MIDI files by extension or type, and tells them apart', () => {
+    for (const f of [file('song.mid'), file('SONG.MIDI'), file('x', 'audio/midi')]) {
+      expect(rejectFile(f)).toBeUndefined();
+      expect(isMidiFile(f)).toBe(true);
+    }
+    expect(isMidiFile(file('x', 'audio/x-midi'))).toBe(true);
+    expect(isMidiFile(file('song.wav', 'audio/wav'))).toBe(false);
   });
 
   it('rejects an empty file', () => {
@@ -47,6 +56,13 @@ describe('describeError', () => {
     );
   });
 
+  it('says a MIDI file could not be read, with the reason', () => {
+    const error = { name: 'MidiError', message: 'The MIDI file has no pitched notes.' };
+    expect(describeError(error, file('drums.mid'), 'reading')).toBe(
+      "drums.mid couldn't be read as a MIDI file. The MIDI file has no pitched notes.",
+    );
+  });
+
   it('passes on the message of a failure inside the analysis', () => {
     expect(describeError(new Error('boom'), song, 'beats')).toBe(
       'The analysis of song.wav stopped with an error: boom',
@@ -58,6 +74,8 @@ describe('describeError', () => {
 describe('stageLabel', () => {
   it('names the step that runs next', () => {
     expect(stageLabel('decoding')).toBe('Decoding the audio');
+    expect(stageLabel('reading')).toBe('Reading the MIDI file');
+    expect(stageLabel('rendering')).toBe('Rendering the notes for playback');
     expect(stageLabel('mono')).toBe('Measuring pitch content');
     expect(stageLabel('chroma')).toBe('Finding note onsets');
     expect(stageLabel('keys')).toBe('Reading the harmony');
