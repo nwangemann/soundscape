@@ -1,5 +1,8 @@
-// MIDI input: a Standard MIDI File read into notes and beats (a `Score`, see notes.ts).
+// MIDI input and output: a Standard MIDI File read into notes and beats (a `Score`, see
+// notes.ts), and an analysis's chords written as block chords on its beats.
 import * as tonejsMidi from '@tonejs/midi';
+import type { ChordEstimate } from './analysis.ts';
+import { chordPitchClasses } from './chord.ts';
 import type { Score } from './notes.ts';
 
 // The package's main entry is a CommonJS bundle: Node's ESM loader offers it only as `default`,
@@ -49,4 +52,62 @@ export function readMidi(bytes: ArrayBuffer | Uint8Array): Score {
     beats.push(time);
   }
   return { notes, beats, duration };
+}
+
+/** Lowest root of the upper voicing (G3), so chords sit G3–F5 in root position. */
+const CHORD_FLOOR = 55;
+/** Bass notes sit C2–B2. */
+const BASS_FLOOR = 36;
+const CHORD_VELOCITY = 0.7;
+const BASS_VELOCITY = 0.8;
+
+/** A chord in root position from G3 up, with its root doubled in the bass. */
+export function chordVoicing(chord: NonNullable<ChordEstimate['chord']>): number[] {
+  const root = CHORD_FLOOR + ((((chord.root - CHORD_FLOOR) % 12) + 12) % 12);
+  const upper = chordPitchClasses(chord)
+    .map((pc) => root + ((((pc - chord.root) % 12) + 12) % 12))
+    .toSorted((a, b) => a - b);
+  return [BASS_FLOOR + (((chord.root % 12) + 12) % 12), ...upper];
+}
+
+/**
+ * Write chords as a Standard MIDI File: each chord struck as a block (bass plus root-position
+ * triad or seventh) on every beat it holds, each strike lasting to the next beat, or held whole
+ * when there are no beats. "No chord" is silence. Times stay in seconds: the file's tempo is
+ * `tempo` (120 BPM when unknown) and notes sit at the analysed times, so they line up with the
+ * recording even where the beat drifts. No key or time signature is written.
+ */
+export function chordsToMidi(
+  chords: readonly ChordEstimate[],
+  beats: readonly number[] = [],
+  tempo = 120,
+  name = 'Chords',
+): Uint8Array<ArrayBuffer> {
+  const midi = new Midi();
+  midi.header.setTempo(tempo > 0 ? tempo : 120);
+  midi.header.name = name;
+  const track = midi.addTrack();
+  track.name = name;
+  track.channel = 0;
+  for (const c of chords) {
+    if (!c.chord || !(c.end > c.start)) continue;
+    const inside = beats.filter((b) => b >= c.start - 1e-6 && b < c.end - 1e-6);
+    const strikes =
+      inside.length > 0 && Math.abs((inside[0] ?? 0) - c.start) < 1e-6
+        ? inside
+        : [c.start, ...inside];
+    const voicing = chordVoicing(c.chord);
+    strikes.forEach((time, i) => {
+      const end = strikes[i + 1] ?? c.end;
+      voicing.forEach((pitch, v) =>
+        track.addNote({
+          midi: pitch,
+          time,
+          duration: end - time,
+          velocity: v === 0 ? BASS_VELOCITY : CHORD_VELOCITY,
+        }),
+      );
+    });
+  }
+  return Uint8Array.from(midi.toArray());
 }

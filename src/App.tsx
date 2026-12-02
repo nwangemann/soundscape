@@ -6,6 +6,8 @@ import { describeError, rejectFile, scoreFormat, stageLabel } from '@/ui/files.t
 import { SAMPLE, sampleUrl } from '@/ui/sample.ts';
 import { ChordTimeline, type ChordTimelineHandle } from '@/ui/ChordTimeline.tsx';
 import { ExplanationPanel } from '@/ui/ExplanationPanel.tsx';
+import { ChordChart } from '@/ui/ChordChart.tsx';
+import { ExportActions } from '@/ui/ExportActions.tsx';
 import { ResultsHeader } from '@/ui/ResultsHeader.tsx';
 import { Upload } from '@/ui/Upload.tsx';
 import { analyzeFile, type ProgressStage } from '@/worker/client.ts';
@@ -136,6 +138,7 @@ function Results({ name, audioUrl, analysis, seconds }: ResultsProps) {
   return (
     <>
       <ResultsHeader fileName={name} analysis={corrected} seconds={seconds} onCorrect={correct} />
+      <ExportActions fileName={name} analysis={corrected} />
       <ChordTimeline
         audioUrl={audioUrl}
         analysis={corrected}
@@ -148,6 +151,7 @@ function Results({ name, audioUrl, analysis, seconds }: ResultsProps) {
         ref={timeline}
       />
       <ExplanationPanel explanations={explanations} shown={shown} onShow={show} />
+      <ChordChart fileName={name} analysis={corrected} />
     </>
   );
 }

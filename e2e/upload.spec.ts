@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { readMidi } from '../src/core/midi.ts';
 import { renderClip, renderMidiClip, renderMusicXmlClip } from './clip.ts';
 
 const clip = renderClip('pop-01-g-axis');
@@ -587,4 +589,53 @@ test('a broken MusicXML file and a compressed one get plain messages', async ({ 
     buffer: Buffer.from([0x50, 0x4b, 3, 4]),
   });
   await expect(page.getByRole('alert')).toContainText('song.mxl is compressed MusicXML');
+});
+
+test('the chords print as a chart and download as MIDI, made on the device', async ({
+  page,
+  context,
+}) => {
+  const fetched: string[] = [];
+  context.on('request', (request) => fetched.push(request.url()));
+  await page.goto('/');
+  await page.getByLabel('Audio or score file').setInputFiles({
+    name: `${clip.piece.id}.wav`,
+    mimeType: 'audio/wav',
+    buffer: clip.wav,
+  });
+  const exports = page.getByRole('group', { name: 'Export' });
+  await expect(exports).toBeVisible({ timeout: 30_000 });
+  const loaded = fetched.length;
+
+  // On screen the chart is hidden; printed, it is all there is.
+  const chart = page.getByRole('region', { name: 'Chord chart' });
+  await expect(chart).toBeHidden();
+  await page.emulateMedia({ media: 'print' });
+  await expect(chart).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Chord timeline' })).toBeHidden();
+  await expect(chart.getByRole('heading', { level: 2 })).toHaveText(`${clip.piece.id}.wav`);
+  await expect(chart.locator('header p')).toContainText('G major');
+  await expect(chart.locator('header p')).toContainText(`${clip.piece.bpm} BPM`);
+  const names = await chart.locator('.chart-chord').allTextContents();
+  expect(names.map((n) => n.replace(/[?*]$/, ''))).toEqual(
+    expect.arrayContaining(['G', 'D', 'Em', 'C']),
+  );
+  await expect(chart.locator('.chart-numeral', { hasText: /^vi$/ }).first()).toBeVisible();
+  await expect(chart.locator('.chart-beats').first()).toHaveText(/^\d+ beats?$/);
+  await page.emulateMedia({ media: 'screen' });
+  await expect(chart).toBeHidden();
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    exports.getByRole('button', { name: 'Download chords as MIDI' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe(`${clip.piece.id}-chords.mid`);
+  const path = await download.path();
+  const score = readMidi(await readFile(path));
+  // Block chords of G, D, Em and C: pitch classes of G major's I, V, vi and IV.
+  const classes = new Set(score.notes.map((n) => n.pitch % 12));
+  for (const pc of [7, 11, 2, 6, 4, 0]) expect(classes).toContain(pc);
+  expect(score.notes.length).toBeGreaterThan(40);
+  // Nothing was fetched to make either export.
+  expect(fetched.slice(loaded).filter((url) => !url.startsWith('blob:'))).toEqual([]);
 });

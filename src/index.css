@@ -773,3 +773,133 @@ p.explanation-title {
 .explanation-places button[aria-pressed='true'] {
   border-color: #d2a8ff;
 }
+
+.export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.export-actions button {
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  background: #21262d;
+  color: #e6edf3;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.export-actions button:disabled {
+  color: #6e7681;
+  cursor: default;
+}
+
+/* The chord chart is for print only. */
+.chord-chart {
+  display: none;
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+    background: #fff;
+    color: #000;
+  }
+
+  /* Block layout honours justify-items too, which would shrink the chart to its content. */
+  .shell,
+  .upload-status {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    justify-items: normal;
+    text-align: left;
+  }
+
+  .shell > :not(.upload-status),
+  .upload-status > :not(.chord-chart) {
+    display: none !important;
+  }
+
+  .chord-chart {
+    display: block;
+    width: 100%;
+    font-size: 11pt;
+  }
+
+  .chord-chart header {
+    margin-bottom: 1rem;
+    border-bottom: 1px solid #000;
+  }
+
+  .chord-chart h2 {
+    margin: 0;
+    font-size: 16pt;
+  }
+
+  .chord-chart header p {
+    margin: 0.2rem 0 0.5rem;
+  }
+
+  .chart-row {
+    display: grid;
+    grid-template-columns: 2.5rem 1fr;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
+    break-inside: avoid;
+  }
+
+  .chart-row h3 {
+    margin: 0;
+    padding-top: 0.3rem;
+    font-size: 12pt;
+  }
+
+  .chart-row ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    grid-column: 2;
+  }
+
+  .chart-row li {
+    display: grid;
+    align-content: start;
+    padding: 0.25rem 0.4rem;
+    border-left: 1px solid #000;
+  }
+
+  .chart-row li[data-unsure] .chart-chord {
+    font-style: italic;
+  }
+
+  .chart-chord {
+    font-size: 13pt;
+    font-weight: 700;
+  }
+
+  .chart-numeral {
+    font-family: Georgia, serif;
+  }
+
+  .chart-beats,
+  .chart-cadence,
+  .chart-legend {
+    color: #444;
+    font-size: 8.5pt;
+  }
+
+  .chart-cadence {
+    font-weight: 600;
+  }
+
+  .chart-legend {
+    margin-top: 1rem;
+  }
+}
