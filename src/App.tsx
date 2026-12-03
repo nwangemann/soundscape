@@ -198,7 +198,7 @@ function Results({ name, audioUrl, analysis, seconds, melody }: ResultsProps) {
       />
       <div className="results-study">
         <CircleOfFifths analysis={corrected} player={player} />
-        <ExplanationPanel explanations={explanations} shown={shown} onShow={show} />
+        <ExplanationPanel explanations={explanations} shown={shown} onShow={show} player={player} />
       </div>
       <ChordChart fileName={name} analysis={corrected} />
     </>

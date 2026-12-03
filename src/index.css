@@ -974,6 +974,93 @@ p.explanation-title {
   border-color: #d2a8ff;
 }
 
+/* "Why this works": a teaching card under an explanation. */
+.card {
+  margin-top: 0.4rem;
+}
+
+.card summary {
+  width: fit-content;
+  color: #58a6ff;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.card h4 {
+  margin: 0.5rem 0 0.3rem;
+  font-size: 0.95rem;
+}
+
+.card p {
+  margin-top: 0.4rem;
+  line-height: 1.45;
+}
+
+.card-example {
+  margin-top: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  background: #0d1117;
+}
+
+.card-key {
+  color: #8b949e;
+  font-size: 0.8rem;
+}
+
+.card-example ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card-example li {
+  display: grid;
+  min-width: 3rem;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  text-align: center;
+}
+
+.card-chord {
+  font-weight: 600;
+}
+
+.card-numeral {
+  color: #8b949e;
+  font-size: 0.8rem;
+}
+
+.card-caption {
+  font-style: italic;
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.card-actions button {
+  padding: 0.25rem 0.6rem;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  background: #21262d;
+  color: #e6edf3;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.card-actions button[aria-pressed='true'] {
+  border-color: #3fb950;
+  color: #3fb950;
+}
+
 .export-actions {
   display: flex;
   flex-wrap: wrap;

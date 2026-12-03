@@ -498,3 +498,46 @@ test('the circle of fifths follows the sample and seeks', async ({ page }) => {
   await editor.getByRole('button', { name: 'Apply' }).click();
   await expect(circle.getByRole('button', { name: /^C major, once, next at / })).toBeVisible();
 });
+
+// A teaching card on the sample: its example shows, "Hear it" pauses the song and plays the
+// example until pressed again, and "Hear it in the song" plays from the explanation's place.
+test('a teaching card on the sample plays its example and its place', async ({ page }) => {
+  await page.addInitScript(RECORD_STARTS);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  await expect(page.getByRole('status', { name: 'Analysis results' })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  const item = page.locator('.explanation[data-kind="cadence"]').first();
+  const card = item.locator('details.card');
+  await expect(card.getByRole('button', { name: 'Hear it', exact: true })).toBeHidden();
+  await item.getByText('Why this works').click();
+  await expect(card.locator('h4')).toBeVisible();
+  const example = card.getByLabel('Example');
+  await expect(example.locator('.card-chord').first()).toHaveText(/^[A-G][#b]?/);
+  await expect(example.locator('.card-numeral').first()).toHaveText(/^[ivIV]/);
+
+  // "Hear it" pauses the playing song and starts oscillators; a second press stops it.
+  const practice = page.getByRole('group', { name: 'Practice' });
+  await practice.getByRole('button', { name: 'Play' }).click();
+  await expect(practice.getByRole('button', { name: 'Pause' })).toBeVisible();
+  const hear = card.getByRole('button', { name: 'Hear it', exact: true });
+  await page.evaluate('window.__starts.length = 0');
+  await hear.click();
+  await expect(hear).toHaveAttribute('aria-pressed', 'true');
+  await expect(practice.getByRole('button', { name: 'Play' })).toBeVisible();
+  const starts = (await page.evaluate('window.__starts')) as Start[];
+  expect(starts.length).toBeGreaterThanOrEqual(8);
+  await hear.click();
+  await expect(hear).toHaveAttribute('aria-pressed', 'false');
+
+  // "Hear it in the song" moves the playhead to the explanation's first place and plays.
+  const at = /at (\d+):(\d\d)/.exec((await item.locator('.explanation-time').textContent()) ?? '');
+  const start = Number(at?.[1]) * 60 + Number(at?.[2]);
+  await card.getByRole('button', { name: 'Hear it in the song' }).click();
+  await expect(practice.getByRole('button', { name: 'Pause' })).toBeVisible();
+  const now = await page.locator('audio').evaluate((a: { currentTime: number }) => a.currentTime);
+  expect(now).toBeGreaterThanOrEqual(start - 0.05);
+  expect(now).toBeLessThan(start + 2);
+});
