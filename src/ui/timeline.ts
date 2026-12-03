@@ -300,6 +300,21 @@ export function keyBands(keys: readonly KeyEstimate[], length: number): KeyBand[
 }
 
 /** A playback time as "m:ss", e.g. "1:05"; negative or unknown times read "0:00". */
+/** A bar line on the timeline: `left` is a share of the timeline, 0–1; bar 1 is the first downbeat. */
+export interface BarLine {
+  readonly time: number;
+  readonly left: number;
+  readonly number: number;
+}
+
+/** Bar lines at the downbeats that fall inside the timeline. */
+export function barLines(downbeats: readonly number[] | undefined, length: number): BarLine[] {
+  if (!downbeats || !(length > 0)) return [];
+  return downbeats.flatMap((time, index) =>
+    time >= 0 && time <= length ? [{ time, left: time / length, number: index + 1 }] : [],
+  );
+}
+
 export function formatClock(seconds: number): string {
   const whole = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;

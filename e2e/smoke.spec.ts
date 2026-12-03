@@ -42,6 +42,11 @@ test('the bundled sample is analysed from the app itself', async ({ page, contex
   await expect(repeat).toHaveAttribute('aria-current', 'true');
   await expect(page.getByText(/^0:1[5-7] \/ 0:3\d/)).toBeVisible();
 
+  // Bar lines from the detected downbeats run across the chord lane, one per bar.
+  const barLines = page.locator('.timeline-bars .bar-line');
+  expect(await barLines.count()).toBeGreaterThanOrEqual(8);
+  await expect(barLines.first()).toHaveAttribute('data-bar', '1');
+
   // An explanation of a cadence that seeks the timeline when shown.
   const cadence = page.locator('button.explanation-title', { hasText: /cadence/i }).first();
   await expect(cadence).toBeVisible();

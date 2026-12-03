@@ -3,6 +3,7 @@ import type { ChordEstimate } from '@/core/analysis.ts';
 import type { ChordQuality } from '@/core/chord.ts';
 import type { KeyOf, NumeralEstimate } from '@/core/harmony.ts';
 import {
+  barLines,
   blockIndexAt,
   cadenceMarks,
   chordName,
@@ -359,5 +360,24 @@ describe('melody lane', () => {
     expect(one.notes[0]?.top).toBe(0.5);
     expect(one.description).toBe('1 note on E4');
     expect(layoutMelody([], 4)).toEqual({ notes: [], description: 'No melody notes found' });
+  });
+});
+
+describe('barLines', () => {
+  it('places a numbered line at each downbeat inside the timeline', () => {
+    expect(barLines([1, 3, 5], 10)).toEqual([
+      { time: 1, left: 0.1, number: 1 },
+      { time: 3, left: 0.3, number: 2 },
+      { time: 5, left: 0.5, number: 3 },
+    ]);
+  });
+
+  it('leaves out downbeats past the end but keeps the numbering', () => {
+    expect(barLines([2, 6, 12], 10).map((line) => line.number)).toEqual([1, 2]);
+  });
+
+  it('gives nothing without downbeats or length', () => {
+    expect(barLines(undefined, 10)).toEqual([]);
+    expect(barLines([1, 2], 0)).toEqual([]);
   });
 });

@@ -1,10 +1,12 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import type { Analysis, ChordEstimate } from '@/core/analysis.ts';
+import { isLowConfidence } from '@/core/confidence.ts';
 import { ChordEditor } from './ChordEditor.tsx';
 import { chordConfidenceText, UNSURE_CHORDS_HINT } from './confidence.ts';
 import { editSummary, type CorrectionAction } from './corrections.ts';
 import { MELODY_NOTE, MelodyLane, type MelodyLaneState } from './MelodyLane.tsx';
 import {
+  barLines,
   blockIndexAt,
   cadenceMarks,
   chordName,
@@ -119,6 +121,7 @@ export function ChordTimeline({
   const current = blockIndexAt(blocks, time + SEEK_SLACK);
   const currentSection = blockIndexAt(sections, time + SEEK_SLACK);
   const keys = useMemo(() => keyBands(analysis.keys ?? [], length), [analysis.keys, length]);
+  const bars = useMemo(() => barLines(analysis.downbeats, length), [analysis.downbeats, length]);
   // One key needs no map: the header names it.
   const showKeys = keys.length > 1;
   const currentKey = blockIndexAt(keys, time + SEEK_SLACK);
@@ -331,6 +334,22 @@ export function ChordTimeline({
                   );
                 })}
               </ol>
+              {bars.length > 0 && (
+                <div
+                  className="timeline-bars"
+                  aria-hidden="true"
+                  data-guess={isLowConfidence(analysis.barConfidence) || undefined}
+                >
+                  {bars.map((bar) => (
+                    <span
+                      key={bar.number}
+                      className="bar-line"
+                      data-bar={bar.number}
+                      style={{ left: percent(bar.left) }}
+                    />
+                  ))}
+                </div>
+              )}
               {melody && (
                 <MelodyLane
                   state={melody}

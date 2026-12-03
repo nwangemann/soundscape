@@ -596,6 +596,26 @@ body {
   background: #f0f6fc;
 }
 
+/* Bar lines cross the chord and melody lanes. They sit over the opaque chord blocks (so a chord
+   held across a bar still shows its bar lines) but take no clicks, and stay under the playhead. */
+.timeline-bars {
+  position: absolute;
+  inset: calc(1.75rem + var(--strips-height)) 0 0.25rem;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.bar-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid rgb(240 246 252 / 0.22);
+}
+
+.timeline-bars[data-guess] .bar-line {
+  border-left-style: dashed;
+}
+
 .playhead {
   position: absolute;
   top: 0;
