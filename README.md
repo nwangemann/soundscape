@@ -33,6 +33,7 @@ npm run testset    # render the synthetic test set to testset/
 npm run eval       # score the analysis on it
 npm run import:guitarset && npm run eval -- --set realset/guitarset   # real recordings; see docs/data-sources.md
 npm run import:fma -- --download && npm run eval -- --set realset/fma   # labelled full-band mixes
+npm run build && npm run eval:melody   # melody notes and line, in Chromium on the GPU
 ```
 
 ## Docs

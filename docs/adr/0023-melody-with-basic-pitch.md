@@ -37,6 +37,17 @@ Go, with these conditions.
 - **Honest labelling.** The lane is labelled as detected notes, works best on a single instrument or a clear lead, and is marked beta for full mixes.
 - **Evaluation in a browser.** Node's CPU backend is too slow for the evaluation set. The melody score is measured by a Playwright script that runs the built worker in Chromium. It reports note F and top-line accuracy on the synthetic set and GuitarSet solos, and its numbers go in the commit message like other detection changes.
 
+## Follow-up: the melody line (2026-12-02)
+
+`src/core/melody.ts` turns the notes into one line: overtones removed, notes under 0.1 s dropped, then the highest note at each moment. Measured with `npm run eval:melody` on the whole synthetic set (19 pieces) and all 180 GuitarSet solos:
+
+| Set             | Raw note F | Raw top line | Line note F | Line top line |
+| --------------- | ---------- | ------------ | ----------- | ------------- |
+| Synthetic set   | 78.7%      | 87.8%        | 89.2%       | 84.5%         |
+| GuitarSet solos | 81.9%      | 83.7%        | 81.8%       | 84.5%         |
+
+The raw numbers on the larger sets match the measurements above. Overtone removal first treated any quieter note an octave, a twelfth or two octaves above another as its overtone. That cut the synthetic top line from 88% to 64%, because real chord tones sit at those intervals over a bass that is about as loud (median loudness ratio 1.05). Basic Pitch's octave ghosts are about half as loud as their note (median 0.55). A sweep over loudness ratio (0.5–1), onset window (0.03–0.15 s), minimum length (0.06–0.15 s) and the set of intervals chose a ratio of 0.7 and a window of 0.1 s, in the middle of a plateau where every setting scored within a point. Most remaining false notes are not overtones at all: of 1,983 on the synthetic set, only 133 sit above the reference's top note. The parameters were tuned on the sets they are scored on.
+
 ## Consequences
 
 The app gains its first machine-learned component, about 0.7 MB fetched only when the melody runs. The TF.js override has to be checked whenever Basic Pitch updates. Headless Chromium without a GPU falls back to SwiftShader, which makes inference very slow, so the e2e tests start the melody worker with GPU flags or check only that the lane appears. The melody line could later feed the analysis itself, for example non-chord tones or melodic cadences, but this ADR does not do that.

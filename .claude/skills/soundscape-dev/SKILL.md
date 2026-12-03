@@ -18,6 +18,7 @@ Node 24+ must be on PATH. If `node` is not found, add your Node install's `bin` 
 - `npm run testset`: renders the synthetic test set to `testset/` (git-ignored, ~10 s).
 - `npm run eval [-- --analyzer core|oracle|constant] [--set dir] [--json file]`: scores the analysis on the synthetic set (default) or another set. Report its numbers in the commit message for any detection change.
 - `npm run import:fma [-- --download]`: fetches the five FMA mixes listed in `labels/fma/tracks.json` into git-ignored `realset/fma/` (~37 MB, converted to WAV with `afconvert` or `ffmpeg`) and writes ground truth for the tracks whose label file is filled in; then `npm run eval -- --set realset/fma`.
+- `npm run build && npm run eval:melody [-- --set synthetic|guitarset|all] [--limit n] [--cache file]`: scores the melody notes and line in Chromium on the GPU (~45 s synthetic, ~3 min for 180 GuitarSet solos). Keep `--cache` in the scratchpad when tuning `src/core/melody.ts`: it re-scores without running the model.
 - `npm run import:guitarset`: converts GuitarSet annotations in git-ignored `realset/guitarset/` (see `docs/data-sources.md`) to ground truth; then `npm run eval -- --set realset/guitarset` (~40 s, 180 clips).
 
 ## Preview pane
@@ -45,3 +46,5 @@ The workspace `.claude/launch.json` defines `soundscape-web` on port 5175, so it
 - `vite preview` serves a file whose name contains `#` as the HTML fallback, even when the URL is percent-encoded. Rename such files (GuitarSet's `F#` takes) before serving them.
 - Playwright refuses `test.use({ launchOptions })` inside a `describe`: launch flags (GPU on, GPU off) need a spec file each, as `e2e/melody-gpu.spec.ts` and `e2e/melody-nogpu.spec.ts` do, sharing `e2e/melody.ts`.
 - The melody e2e reads the worker's hashed file name from `dist/assets`, so it needs a fresh build: `npm run test:e2e` builds, but with a server already running on 4175 (`reuseExistingServer`) a stale `dist/` is tested.
+- In URLs built from GuitarSet ids, percent-encode the id (`encodeURIComponent`): the `#` in `C#` otherwise starts a fragment and the request 404s, which surfaces as "Unable to decode audio data".
+- The melody's top-line metric counts frames where only the bass sounds, so on the synthetic set the melody line scores a few points under the raw top line by design (the line doesn't drop down to a held bass).
