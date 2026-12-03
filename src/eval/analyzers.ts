@@ -18,14 +18,19 @@ export const ANALYZERS = {
   core: (audio) => analyze(audio),
 
   /**
-   * The MIDI path: the synthetic piece's notes written as a MIDI file (starting on its first
-   * beat, without the lead-in), read back and analysed from the notes; times are moved back by
+   * The MIDI path: the synthetic piece's notes written as a MIDI file in its meter (starting on
+   * its first beat, without the lead-in), read back and analysed from the notes; times are moved back by
    * the lead-in to match the ground truth. Synthetic pieces only.
    */
   midi: (_audio, truth) => {
     const piece = PIECES.find((p) => p.id === truth.id);
     if (!piece) throw new Error(`The midi analyzer needs a synthetic test piece, not ${truth.id}`);
-    const bytes = midiFromArrangement(arrange(piece, truth), piece.bpm, LEAD_IN_SECONDS);
+    const bytes = midiFromArrangement(
+      arrange(piece, truth),
+      piece.bpm,
+      LEAD_IN_SECONDS,
+      piece.beatsPerBar,
+    );
     return shiftAnalysis(analyzeScore(readMidi(bytes)), LEAD_IN_SECONDS);
   },
 

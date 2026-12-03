@@ -1,3 +1,4 @@
+import * as tonejsMidi from '@tonejs/midi';
 import { describe, expect, it } from 'vitest';
 import { arrange } from '../testset/arrange';
 import { midiFromArrangement } from '../testset/midi';
@@ -26,6 +27,34 @@ describe('readMidi', () => {
     expect(score.notes[1]?.end).toBeCloseTo(2, 3);
     expect(score.duration).toBeCloseTo(2, 3);
     expect(score.beats.map((b) => Number(b.toFixed(3)))).toEqual([0, 0.5, 1, 1.5, 2]);
+    expect(score.downbeats).toBeUndefined();
+    expect(score.beatsPerBar).toBeUndefined();
+  });
+
+  it('reads bars from a written time signature', () => {
+    const bytes = midiFromArrangement({ notes: notes([[0, 3, 60]]), drums: [] }, 60, 0, 3);
+    const score = readMidi(bytes);
+    expect(score.beats.map((b) => Number(b.toFixed(3)))).toEqual([0, 1, 2, 3]);
+    expect(score.downbeats?.map((b) => Number(b.toFixed(3)))).toEqual([0, 3]);
+    expect(score.beatsPerBar).toBe(3);
+  });
+
+  it('counts dotted beats in 6/8 and restarts bars at a change of signature', () => {
+    const { Midi } = (
+      'Midi' in tonejsMidi ? tonejsMidi : (tonejsMidi as { default: typeof tonejsMidi }).default
+    ) as typeof tonejsMidi;
+    const midi = new Midi();
+    const ppq = midi.header.ppq;
+    midi.header.setTempo(60);
+    // Two bars of 6/8 (three quarters each), then one of 2/4.
+    midi.header.timeSignatures.push({ ticks: 0, timeSignature: [6, 8] });
+    midi.header.timeSignatures.push({ ticks: 6 * ppq, timeSignature: [2, 4] });
+    midi.header.update();
+    midi.addTrack().addNote({ midi: 60, ticks: 0, durationTicks: 8 * ppq });
+    const score = readMidi(midi.toArray());
+    expect(score.beats.map((b) => Number(b.toFixed(3)))).toEqual([0, 1.5, 3, 4.5, 6, 7, 8]);
+    expect(score.downbeats?.map((b) => Number(b.toFixed(3)))).toEqual([0, 3, 6, 8]);
+    expect(score.beatsPerBar).toBe(2);
   });
 
   it('moves the music to start on the first beat', () => {

@@ -11,16 +11,23 @@ const DRUM_KEYS: Readonly<Record<DrumKind, number>> = { kick: 36, snare: 38, hat
 
 /**
  * Write an arrangement as a Standard MIDI File at a steady `bpm`: pitched notes on channel 1 and
- * drums on channel 10 (General MIDI percussion). Everything moves `offset` seconds earlier, so a
- * piece that starts after a lead-in starts on the file's first beat, as MIDI files do.
+ * drums on channel 10 (General MIDI percussion), in `beatsPerBar`/4 time (no time signature when it
+ * is not given). Everything moves
+ * `offset` seconds earlier, so a piece that starts after a lead-in starts on the file's first beat
+ * and bar, as MIDI files do.
  */
 export function midiFromArrangement(
   arrangement: Arrangement,
   bpm: number,
   offset = 0,
+  beatsPerBar?: number,
 ): Uint8Array<ArrayBuffer> {
   const midi = new Midi();
   midi.header.setTempo(bpm);
+  if (beatsPerBar !== undefined) {
+    midi.header.timeSignatures.push({ ticks: 0, timeSignature: [beatsPerBar, 4] });
+    midi.header.update();
+  }
   const track = midi.addTrack();
   track.channel = 0;
   for (const note of arrangement.notes) {

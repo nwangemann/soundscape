@@ -20,6 +20,37 @@ export interface Score {
   readonly beats: readonly number[];
   /** Seconds to the end of the last note or track. */
   readonly duration: number;
+  /** Bar starts in seconds, a subset of `beats`, when the file states its time signatures. */
+  readonly downbeats?: readonly number[];
+  /** Beats in the most common bar, when the file states its time signatures. */
+  readonly beatsPerBar?: number;
+}
+
+/** A time signature: beats in the bar and the note value (4 = quarter) of each. */
+export interface TimeSignature {
+  readonly beats: number;
+  readonly beatType: number;
+}
+
+/** A bar's length in quarter notes under a time signature. */
+export const measureQuarters = ({ beats, beatType }: TimeSignature) => (beats * 4) / beatType;
+
+/**
+ * The counted beat in quarter notes: the dotted beat in compound meters (6/8, 9/8, 12/8, 6/4…),
+ * otherwise the signature's note value (a quarter in 4/4, a half in 2/2).
+ */
+export function beatQuarters({ beats, beatType }: TimeSignature): number {
+  const unit = 4 / beatType;
+  return beats > 3 && beats % 3 === 0 && beatType >= 4 ? unit * 3 : unit;
+}
+
+/** The most common value, the first one seen on a tie; `undefined` for none. */
+export function mostCommon(values: readonly number[]): number | undefined {
+  const counts = new Map<number, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  let best: number | undefined;
+  for (const [v, c] of counts) if (best === undefined || c > (counts.get(best) ?? 0)) best = v;
+  return best;
 }
 
 /**

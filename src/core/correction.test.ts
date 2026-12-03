@@ -19,6 +19,9 @@ const DETECTED: Analysis = {
   chords: LOOP,
   tempo: 120,
   beats: [0, 0.5, 1],
+  downbeats: [0, 1],
+  beatsPerBar: 4,
+  barConfidence: 0.6,
 };
 
 describe('correctChord', () => {
@@ -58,11 +61,14 @@ describe('reharmonize', () => {
     expect(out.cadences).toEqual([]);
   });
 
-  it('keeps the keys, tempo and beats', () => {
+  it('keeps the keys, tempo, beats and bars', () => {
     const out = reharmonize(DETECTED, correctChord(LOOP, 0, min(9)));
     expect(out.keys).toBe(DETECTED.keys);
     expect(out.tempo).toBe(120);
     expect(out.beats).toBe(DETECTED.beats);
+    expect(out.downbeats).toBe(DETECTED.downbeats);
+    expect(out.beatsPerBar).toBe(4);
+    expect(out.barConfidence).toBe(0.6);
   });
 });
 

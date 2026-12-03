@@ -1,6 +1,7 @@
 import type { Chord } from './chord.ts';
 import { chromagram, type Chromagram } from './chroma.ts';
 import { trackChords } from './chords.ts';
+import { findDownbeats, type Bars } from './downbeat.ts';
 import {
   findCadences,
   labelNumerals,
@@ -124,9 +125,10 @@ export function analyze(audio: Audio, options: AnalyzeOptions = {}): Analysis {
 }
 
 /**
- * Analyse a score read from a MIDI file (see `readMidi`): the same chords, keys, harmony and
- * sections as `analyze()`, from a chromagram of the notes and the file's own beats and tempo, so
- * nothing is guessed from sound.
+ * Analyse a score read from a MIDI or MusicXML file (see `readMidi`, `readMusicXml`): the same
+ * chords, keys, harmony and sections as `analyze()`, from a chromagram of the notes and the file's
+ * own beats and tempo, so nothing is guessed from sound. Bars come from the file's time
+ * signatures (confidence 1); a file without them gets bars found as for audio.
  */
 export function analyzeScore(score: Score, options: AnalyzeOptions = {}): Analysis {
   const report = reporter(options);
@@ -134,7 +136,11 @@ export function analyzeScore(score: Score, options: AnalyzeOptions = {}): Analys
   report('chroma');
   const beats = score.beats;
   report('beats');
-  return analyzeChroma(chroma, beats, tempoFromBeats(beats), report);
+  const bars: Bars | undefined =
+    score.downbeats && score.downbeats.length > 0 && score.beatsPerBar !== undefined
+      ? { downbeats: [...score.downbeats], beatsPerBar: score.beatsPerBar, confidence: 1 }
+      : undefined;
+  return analyzeChroma(chroma, beats, tempoFromBeats(beats), report, bars);
 }
 
 function reporter(options: AnalyzeOptions) {
@@ -145,14 +151,20 @@ function reporter(options: AnalyzeOptions) {
     });
 }
 
-/** Chords, keys, numerals and cadences, and sections from a chromagram and beats. */
+/**
+ * Chords, bars, keys, numerals and cadences, and sections from a chromagram and beats. Bars are
+ * `known` (from a score) or found from the chroma and chords (see `findDownbeats`).
+ */
 function analyzeChroma(
   chroma: Chromagram,
   beats: readonly number[],
   tempo: number | undefined,
   report: (stage: AnalysisStage) => void,
+  known?: Bars,
 ): Analysis {
   const chords = trackChords(chroma, beats);
+  // Bars take milliseconds, so they share the chords' progress stage.
+  const bars = tempo === undefined ? undefined : (known ?? findDownbeats(chroma, beats, chords));
   report('chords');
   const keys = refineKeysWithChords(trackKeys(chroma), chroma, chords);
   report('keys');
@@ -169,5 +181,10 @@ function analyzeChroma(
     cadences,
     sections,
     ...(tempo !== undefined && { tempo, beats }),
+    ...(bars && {
+      downbeats: bars.downbeats,
+      beatsPerBar: bars.beatsPerBar,
+      barConfidence: bars.confidence,
+    }),
   };
 }

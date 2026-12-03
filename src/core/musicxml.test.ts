@@ -3,12 +3,14 @@ import { arrange } from '../testset/arrange';
 import { musicXmlFromArrangement } from '../testset/musicxml';
 import { PIECES } from '../testset/pieces';
 import { expandPiece } from '../testset/score';
-import { beatQuarters, readMusicXml } from './musicxml';
+import { readMusicXml } from './musicxml';
+import { beatQuarters } from './notes';
 
 const score = (body: string, root = 'score-partwise') =>
   `<?xml version="1.0" encoding="UTF-8"?><${root} version="4.0"><part-list><score-part id="P1"/></part-list>${body}</${root}>`;
 const pitch = (step: string, octave: number, alter = 0) =>
   `<pitch><step>${step}</step>${alter ? `<alter>${alter}</alter>` : ''}<octave>${octave}</octave></pitch>`;
+const measure = (n: number, body: string) => `<measure number="${n}">${body}</measure>`;
 const rounded = (values: readonly number[]) => values.map((v) => Number(v.toFixed(3)));
 
 describe('readMusicXml', () => {
@@ -54,11 +56,13 @@ describe('readMusicXml', () => {
         <note>${pitch('D', 4)}<duration>3</duration></note>
       </measure>
     </part>`);
-    const { notes, beats } = readMusicXml(xml);
+    const { notes, beats, downbeats, beatsPerBar } = readMusicXml(xml);
     // Bb clarinet: written D4 sounds C4. A dotted quarter at 40 is a quarter at 60.
     expect(notes.map((n) => n.pitch)).toEqual([60, 60]);
     expect(rounded(notes.map((n) => n.start))).toEqual([0, 3]);
     expect(rounded(beats)).toEqual([0, 1.5, 3, 3.75, 4.5]);
+    expect(rounded(downbeats ?? [])).toEqual([0, 3]);
+    expect(beatsPerBar).toBe(2);
   });
 
   it('reads timewise scores and an empty pickup-free measure from its time signature', () => {
@@ -75,6 +79,18 @@ describe('readMusicXml', () => {
       [70, 4],
     ]);
     expect(beats.length).toBe(10);
+  });
+
+  it('takes measure starts as downbeats, but not an opening pickup', () => {
+    const xml = score(`<part id="P1">
+      ${measure(0, `<attributes><divisions>1</divisions><time><beats>3</beats><beat-type>4</beat-type></time></attributes><note>${pitch('C', 4)}<duration>1</duration></note>`)}
+      ${measure(1, `<note>${pitch('D', 4)}<duration>3</duration></note>`)}
+      ${measure(2, `<note>${pitch('E', 4)}<duration>3</duration></note>`)}
+    </part>`);
+    const { beats, downbeats, beatsPerBar } = readMusicXml(xml);
+    expect(rounded(beats)).toEqual([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]);
+    expect(rounded(downbeats ?? [])).toEqual([0.5, 2]);
+    expect(beatsPerBar).toBe(3);
   });
 
   it('refuses compressed files, other XML, broken XML and scores without pitched notes', () => {
@@ -109,6 +125,8 @@ describe('readMusicXml', () => {
     expect(read.notes[0]?.pitch).toBe(first?.midi);
     expect(read.notes[0]?.velocity).toBeCloseTo(first?.velocity ?? 0, 2);
     expect(read.beats[1]).toBeCloseTo(60 / piece.bpm, 6);
+    expect(read.beatsPerBar).toBe(piece.beatsPerBar);
+    expect(read.downbeats?.[1]).toBeCloseTo((60 / piece.bpm) * piece.beatsPerBar, 6);
   });
 });
 

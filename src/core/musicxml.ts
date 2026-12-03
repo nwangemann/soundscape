@@ -1,6 +1,12 @@
 // MusicXML input: an uncompressed score (partwise or timewise) read into notes and beats (a
 // `Score`, see notes.ts), so it is analysed exactly like a MIDI file. See ADR 0021.
-import type { Score } from './notes.ts';
+import {
+  beatQuarters,
+  measureQuarters,
+  mostCommon,
+  type Score,
+  type TimeSignature,
+} from './notes.ts';
 import { child, childText, parseXml, type XmlElement } from './xml.ts';
 
 /** MusicXML's default forte is MIDI velocity 90; `dynamics` values are percentages of it. */
@@ -15,11 +21,6 @@ const EPSILON = 1e-6;
  * any written rhythm.
  */
 const snap = (quarters: number) => Math.round(quarters * 1e9) / 1e9;
-
-interface TimeSignature {
-  readonly beats: number;
-  readonly beatType: number;
-}
 
 /** A note in quarter notes from the start of its measure, before ties are joined. */
 interface WrittenNote {
@@ -87,18 +88,6 @@ function timeSignature(time: XmlElement): TimeSignature | undefined {
   return beats > 0 && Number.isFinite(beats) ? { beats, beatType } : undefined;
 }
 
-/** A measure's length in quarter notes under a time signature. */
-const measureQuarters = ({ beats, beatType }: TimeSignature) => (beats * 4) / beatType;
-
-/**
- * The counted beat in quarter notes: the dotted beat in compound meters (6/8, 9/8, 12/8, 6/4…),
- * otherwise the signature's note value (a quarter in 4/4, a half in 2/2).
- */
-export function beatQuarters({ beats, beatType }: TimeSignature): number {
-  const unit = 4 / beatType;
-  return beats > 3 && beats % 3 === 0 && beatType >= 4 ? unit * 3 : unit;
-}
-
 /** Quarter notes per minute from a `<metronome>` (beat unit, optional dots, per-minute). */
 function metronomeBpm(metronome: XmlElement): number | undefined {
   const perMinute = numberText(metronome, 'per-minute');
@@ -130,7 +119,8 @@ function attributeNumber(element: XmlElement | undefined, name: string): number 
  * percussion are left out. Times come from `<divisions>`, `<backup>` and `<forward>`; tempo from
  * `<sound tempo>` or a `<metronome>` mark (120 BPM until one appears). Beats follow each
  * measure's time signature (the dotted beat in compound meters), from the first measure to the end
- * of the music. Repeats are not expanded: the music is read once, as written. Throws a RangeError
+ * of the music. Each measure start is a downbeat, except an opening pickup measure; `beatsPerBar`
+ * is the most common count of beats in a measure. Repeats are not expanded: the music is read once, as written. Throws a RangeError
  * when the file is not MusicXML (compressed `.mxl` included) or holds no pitched notes.
  */
 export function readMusicXml(input: ArrayBuffer | Uint8Array | string): Score {
@@ -272,14 +262,22 @@ export function readMusicXml(input: ArrayBuffer | Uint8Array | string): Score {
   if (notes.length === 0) throw new RangeError('The MusicXML file has no pitched notes.');
 
   const beats: number[] = [];
+  const downbeats: number[] = [];
+  const perBar: number[] = [];
   starts.forEach((start, m) => {
     const measureEnd = starts[m + 1] ?? end;
-    const step = beatQuarters(meters[m] ?? meter);
+    const signature = meters[m] ?? meter;
+    const step = beatQuarters(signature);
+    // An opening measure shorter than its signature is a pickup: its start is not a bar start.
+    const pickup = m === 0 && (starts[1] ?? end) - start < measureQuarters(signature) - EPSILON;
+    if (!pickup) downbeats.push(seconds(start));
+    perBar.push(Math.round(measureQuarters(signature) / step));
     for (let q = start; q < measureEnd - EPSILON; q += step) beats.push(seconds(q));
   });
   beats.push(seconds(end));
   const duration = Math.max(seconds(end), ...notes.map((n) => n.end));
-  return { notes, beats, duration };
+  const beatsPerBar = mostCommon(perBar);
+  return { notes, beats, duration, downbeats, ...(beatsPerBar !== undefined && { beatsPerBar }) };
 }
 
 function parse(text: string): XmlElement {

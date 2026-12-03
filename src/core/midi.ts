@@ -3,7 +3,7 @@
 import * as tonejsMidi from '@tonejs/midi';
 import type { ChordEstimate } from './analysis.ts';
 import { chordPitchClasses } from './chord.ts';
-import type { Score } from './notes.ts';
+import { beatQuarters, measureQuarters, mostCommon, type Score } from './notes.ts';
 
 // The package's main entry is a CommonJS bundle: Node's ESM loader offers it only as `default`,
 // while Vite's pre-bundling gives the named export. Take whichever is there.
@@ -16,8 +16,9 @@ type Midi = InstanceType<typeof Midi>;
 const PERCUSSION_CHANNEL = 9;
 
 /**
- * Read a Standard MIDI File. Beats are quarter notes at the file's tempo map (ticks per quarter
- * note from its header), from the start to the end of the music. Throws a RangeError when the
+ * Read a Standard MIDI File. Beats and bars follow its time signatures (see `beatsAndBars`); a
+ * file without one gets quarter-note beats and no bars. Times follow the file's tempo map (ticks
+ * per quarter note from its header), from the start to the end of the music. Throws a RangeError when the
  * bytes are not a MIDI file or it holds no pitched notes.
  */
 export function readMidi(bytes: ArrayBuffer | Uint8Array): Score {
@@ -44,14 +45,61 @@ export function readMidi(bytes: ArrayBuffer | Uint8Array): Score {
   if (notes.length === 0) throw new RangeError('The MIDI file has no pitched notes.');
 
   const duration = Math.max(midi.duration, ...notes.map((n) => n.end));
-  const ppq = midi.header.ppq;
+  return { notes, duration, ...beatsAndBars(midi, duration) };
+}
+
+/**
+ * Beats from the start to `duration`: quarter notes when the file has no time signature,
+ * otherwise each signature's counted beat (see `beatQuarters`) with a bar starting at the
+ * signature and every bar length after it. `beatsPerBar` is the most common count of beats in a
+ * bar.
+ */
+function beatsAndBars(
+  midi: Midi,
+  duration: number,
+): Pick<Score, 'beats' | 'downbeats' | 'beatsPerBar'> {
+  const { ppq } = midi.header;
+  const seconds = (ticks: number) => midi.header.ticksToSeconds(ticks);
   const beats: number[] = [];
-  for (let ticks = 0; ; ticks += ppq) {
-    const time = midi.header.ticksToSeconds(ticks);
-    if (time > duration + 1e-6 || !(ppq > 0)) break;
-    beats.push(time);
+  if (!(ppq > 0)) return { beats };
+  const signatures = midi.header.timeSignatures
+    .map((t) => ({
+      ticks: t.ticks,
+      beats: t.timeSignature[0] ?? 4,
+      beatType: t.timeSignature[1] ?? 4,
+    }))
+    .filter((t) => t.beats > 0 && t.beatType > 0)
+    .toSorted((a, b) => a.ticks - b.ticks);
+  if (signatures.length === 0) {
+    for (let ticks = 0; seconds(ticks) <= duration + 1e-6; ticks += ppq) beats.push(seconds(ticks));
+    return { beats };
   }
-  return { notes, beats, duration };
+
+  // Before the first signature, quarter notes without bars.
+  for (let ticks = 0; ticks < (signatures[0]?.ticks ?? 0); ticks += ppq) beats.push(seconds(ticks));
+  const downbeats: number[] = [];
+  const perBar: number[] = [];
+  signatures.forEach((signature, i) => {
+    const next = signatures[i + 1]?.ticks ?? Infinity;
+    const step = beatQuarters(signature) * ppq;
+    const bar = measureQuarters(signature) * ppq;
+    const count = Math.round(bar / step);
+    for (
+      let start = signature.ticks;
+      start < next && seconds(start) <= duration + 1e-6;
+      start += bar
+    ) {
+      downbeats.push(seconds(start));
+      perBar.push(count);
+      for (let k = 0; k < count && start + k * step < next; k++) {
+        const time = seconds(start + k * step);
+        if (time > duration + 1e-6) break;
+        beats.push(time);
+      }
+    }
+  });
+  const beatsPerBar = mostCommon(perBar);
+  return { beats, downbeats, ...(beatsPerBar !== undefined && { beatsPerBar }) };
 }
 
 /** Lowest root of the upper voicing (G3), so chords sit G3–F5 in root position. */
