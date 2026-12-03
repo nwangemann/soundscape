@@ -957,8 +957,36 @@ p.explanation-title {
     border-left: 1px solid #000;
   }
 
-  .chart-row li[data-unsure] .chart-chord {
+  .chart-row li[data-unsure] .chart-chord,
+  .chart-cell[data-unsure] .chart-chord {
     font-style: italic;
+  }
+
+  .chart-cell {
+    display: grid;
+    align-content: start;
+  }
+
+  /* Bar by bar: four bars to a line, a bar line before each and after every fourth and the last. */
+  .chart-row ol.chart-bars {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .chart-row li.chart-bar {
+    display: flex;
+    gap: 0.6rem;
+    align-items: start;
+    min-height: 2.4rem;
+  }
+
+  .chart-row li.chart-bar:nth-child(4n),
+  .chart-row li.chart-bar:last-child {
+    border-right: 1px solid #000;
+  }
+
+  .chart-repeat {
+    align-self: center;
+    font-size: 13pt;
   }
 
   .chart-chord {

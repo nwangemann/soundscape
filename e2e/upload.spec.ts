@@ -624,7 +624,14 @@ test('the chords print as a chart and download as MIDI, made on the device', asy
     expect.arrayContaining(['G', 'D', 'Em', 'C']),
   );
   await expect(chart.locator('.chart-numeral', { hasText: /^vi$/ }).first()).toBeVisible();
-  await expect(chart.locator('.chart-beats').first()).toHaveText(/^\d+ beats?$/);
+  // With detected bars the chart reads bar by bar, four to a line.
+  const bars = chart.locator('.chart-bar');
+  expect(await bars.count()).toBeGreaterThanOrEqual(8);
+  await expect(chart.locator('.chart-bar[data-bar="1"]')).toBeVisible();
+  await expect(chart.locator('.chart-bars').first()).toHaveCSS(
+    'grid-template-columns',
+    /^\S+ \S+ \S+ \S+$/,
+  );
   await page.emulateMedia({ media: 'screen' });
   await expect(chart).toBeHidden();
 

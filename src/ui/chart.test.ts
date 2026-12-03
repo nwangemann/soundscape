@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Analysis, ChordEstimate } from '@/core/analysis.ts';
 import type { ChordQuality } from '@/core/chord.ts';
 import type { KeyOf, NumeralEstimate } from '@/core/harmony.ts';
-import { cadenceTag, chordChart, exportFileName } from './chart.ts';
+import { cadenceTag, chordChart, exportFileName, isRepeat } from './chart.ts';
 
 const C_MAJOR: KeyOf = { tonic: 0, tonality: 'major' };
 const chord = (
@@ -36,6 +36,8 @@ describe('chordChart', () => {
   const F = chord(4, 6, 5, 'maj', { confidence: 0.1 });
   const G = chord(6, 8, 7);
   const C2 = chord(8, 12, 0);
+  const F2 = chord(8, 10, 5);
+  const G2 = chord(10, 12, 7);
 
   it('lists chords with numerals, beats and cadences, one row per section', () => {
     const analysis: Analysis = {
@@ -83,6 +85,46 @@ describe('chordChart', () => {
       chords: [rest(0, 1), chord(1, 2, 0), rest(2, 3), chord(3, 4, 7), rest(4, 5)],
     });
     expect(rows[0]?.cells.map((c) => c.name)).toEqual(['C', 'N.C.', 'G']);
+  });
+
+  it('lays each row out in bars, with a repeat for a bar held on the chord before', () => {
+    // 4/4 at one beat a second: C for bars 1 and 2, F and G in bar 3, C in bar 4.
+    const long = chord(0, 8, 0);
+    const end = chord(12, 16, 0);
+    const analysis: Analysis = {
+      chords: [long, F2, G2, end],
+      beats: beats(16),
+      downbeats: [0, 4, 8, 12],
+      beatsPerBar: 4,
+    };
+    const [row] = chordChart(analysis);
+    expect(
+      row?.bars?.map((bar) => [bar.number, bar.cells.map((c) => (isRepeat(c) ? '%' : c.name))]),
+    ).toEqual([
+      [1, ['C']],
+      [2, ['%']],
+      [3, ['F', 'G']],
+      [4, ['C']],
+    ]);
+  });
+
+  it('puts chords before the first downbeat in a pickup bar 0, and splits bars by section', () => {
+    const pickup = chord(0, 2, 7);
+    const one = chord(2, 6, 0);
+    const two = chord(6, 10, 5);
+    const rows = chordChart({
+      chords: [pickup, one, two],
+      downbeats: [2, 6],
+      sections: [
+        { start: 0, end: 6, label: 'A' },
+        { start: 6, end: 10, label: 'B' },
+      ],
+    });
+    expect(rows.map((row) => row.bars?.map((bar) => bar.number))).toEqual([[0, 1], [2]]);
+  });
+
+  it('keeps the plain layout without downbeats', () => {
+    expect(chordChart({ chords: [C, F, G] })[0]?.bars).toBeUndefined();
   });
 
   it('is empty without chords', () => {
