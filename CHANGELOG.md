@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Slow down: a Speed slider in the practice bar plays from 50% to 100% in steps of 5, at the recording's own pitch, with a "100%" reset. The clock shows the speed when it is not 100% ("0:12 / 0:33 · 75%"), loops keep wrapping at any speed, and a speed picked in the browser's own player menu shows there too.
 - Loops: a ⟲ button beside each section band loops that section, and Shift+click on a chord (or Shift+Enter) loops from the selected chord through it. Loops snap to the bar lines, show as a tinted range across the timeline and in the practice bar ("Looping A (2), 0:16–0:32") with "Clear loop"; Escape clears them too. Playback jumps back to the loop's start by a seek on the same audio element, so the seam is a few tens of milliseconds; seeking outside the loop ends it.
 - Practice bar: under the player, a Play/Pause button and the clock (moved from the line under the timeline). Space on the timeline plays and pauses, except on buttons and form fields. The player's state now lives in one small store that the timeline and the practice tools to come share.
 - Bar corrections ([ADR 0024](docs/adr/0024-downbeats-and-meter.md#corrections)): the header shows the meter beside the tempo ("117 BPM · 4 beats per bar"); clicking it opens an editor to set 2, 3, 4 or 6 beats per bar, or to halve or double the beat (the tempo follows). "A bar starts here" in the chord editor starts a bar at that chord. Bar lines and the printed chart follow, Undo covers each change, and the header says when the detected bars are a guess and how to set them.

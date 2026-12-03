@@ -792,6 +792,29 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.practice-speed {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #8b949e;
+  font-size: 0.85rem;
+}
+
+.practice-speed input {
+  width: 8rem;
+  accent-color: #79c0ff;
+}
+
+.practice-speed output {
+  min-width: 2.8rem;
+  color: #e6edf3;
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-bar button:disabled {
+  color: #6e7681;
+}
+
 .practice-loop {
   margin: 0;
   color: #79c0ff;

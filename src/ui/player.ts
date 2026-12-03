@@ -27,6 +27,7 @@ export interface PlayerElement extends EventTarget {
   readonly paused: boolean;
   readonly seeking: boolean;
   playbackRate: number;
+  preservesPitch: boolean;
   play(): Promise<void>;
   pause(): void;
 }
@@ -39,6 +40,7 @@ export interface Player {
   seek(seconds: number): void;
   /** Play when paused, pause when playing. */
   toggle(): void;
+  /** Play at `rate` (1 is normal speed) at the recording's own pitch. */
   setRate(rate: number): void;
   /** Repeat `loop` (seeking to its start when the playhead is outside it), or stop looping. */
   setLoop(loop: Loop | undefined): void;
@@ -203,8 +205,13 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       }
     },
     setRate(rate) {
-      if (element) element.playbackRate = rate;
-      else update({ rate });
+      if (!element) {
+        update({ rate });
+        return;
+      }
+      // Set before the rate: the browser keeps the pitch only when told to (D4).
+      element.preservesPitch = true;
+      element.playbackRate = rate;
     },
     setLoop(loop) {
       update({ loop });
@@ -214,6 +221,21 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     },
   };
 }
+
+/** The speed slider's range, in percent of normal speed. */
+export const SPEED_MIN = 50;
+export const SPEED_MAX = 100;
+export const SPEED_STEP = 5;
+
+/** A rate as a whole percentage: 0.75 → 75. */
+export const speedPercent = (rate: number) => Math.round(rate * 100);
+
+/**
+ * Where the speed slider sits for a rate. A rate set outside its range (the browser's own speed
+ * menu offers 2×) pins it to the nearer end; the clock still shows the real value.
+ */
+export const sliderSpeed = (rate: number) =>
+  Math.min(SPEED_MAX, Math.max(SPEED_MIN, speedPercent(rate)));
 
 /** Controls that use Space themselves; Space on the timeline toggles play everywhere else. */
 const OWNS_SPACE = new Set(['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'AUDIO', 'VIDEO']);

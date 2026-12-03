@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createPlayer, spaceTogglesPlay, type PlayerElement } from './player.ts';
+import {
+  createPlayer,
+  sliderSpeed,
+  spaceTogglesPlay,
+  speedPercent,
+  type PlayerElement,
+} from './player.ts';
 
 /** An `EventTarget` with the media fields the store uses; it fires events as a browser would. */
 class FakeElement extends EventTarget implements PlayerElement {
@@ -8,6 +14,7 @@ class FakeElement extends EventTarget implements PlayerElement {
   paused = true;
   seeking = false;
   playbackRate = 1;
+  preservesPitch = false;
   refusePlay = false;
   async play() {
     if (this.refusePlay) throw new Error('NotAllowedError');
@@ -153,6 +160,39 @@ describe('createPlayer', () => {
     expect(player.getSnapshot().rate).toBe(0.75);
   });
 
+  it('keeps the pitch, setting it before the rate', () => {
+    const { player, element } = setup();
+    const order: string[] = [];
+    // Record each write, in order, on the element itself (its class fields would shadow a subclass).
+    for (const key of ['playbackRate', 'preservesPitch'] as const) {
+      let value = element[key];
+      Object.defineProperty(element, key, {
+        get: () => value,
+        set: (next) => {
+          order.push(key);
+          value = next;
+        },
+      });
+    }
+    player.setRate(0.5);
+    expect(element.preservesPitch).toBe(true);
+    expect(element.playbackRate).toBe(0.5);
+    expect(order).toEqual(['preservesPitch', 'playbackRate']);
+  });
+
+  it('follows a rate set by the native controls', () => {
+    const { player, element } = setup();
+    element.playbackRate = 2;
+    element.fire('ratechange');
+    expect(player.getSnapshot().rate).toBe(2);
+  });
+
+  it('stores the rate before an element is attached', () => {
+    const player = createPlayer();
+    player.setRate(0.6);
+    expect(player.getSnapshot().rate).toBe(0.6);
+  });
+
   it('stores a loop', () => {
     const { player } = setup();
     player.setLoop({ start: 2, end: 4, label: 'A' });
@@ -294,5 +334,19 @@ describe('spaceTogglesPlay', () => {
     }
     expect(spaceTogglesPlay('SECTION')).toBe(true);
     expect(spaceTogglesPlay('DIV')).toBe(true);
+  });
+});
+
+describe('speed', () => {
+  it('writes a rate as a whole percentage', () => {
+    expect(speedPercent(0.75)).toBe(75);
+    expect(speedPercent(0.55)).toBe(55);
+    expect(speedPercent(1)).toBe(100);
+  });
+
+  it('pins the slider inside 50–100', () => {
+    expect(sliderSpeed(0.75)).toBe(75);
+    expect(sliderSpeed(2)).toBe(100);
+    expect(sliderSpeed(0.25)).toBe(50);
   });
 });

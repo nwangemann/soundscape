@@ -212,3 +212,69 @@ test('the sample loops a section and a chord', async ({ page }) => {
   await practice.getByRole('button', { name: 'Clear loop' }).click();
   await expect(layer).toHaveCount(0);
 });
+
+// Slow down on the sample: the slider sets the element's rate at the recording's pitch, the clock
+// shows the speed, playback runs at that speed, a loop still wraps, and the browser's own speed
+// menu stays in step.
+test('the sample plays at half speed', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  await expect(page.getByRole('status', { name: 'Analysis results' })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  const practice = page.getByRole('group', { name: 'Practice' });
+  const clock = practice.locator('.practice-clock');
+  const speed = practice.getByRole('slider', { name: 'Speed' });
+  const audio = page.locator('.timeline audio');
+  const media = () =>
+    audio.evaluate(
+      (element: { currentTime: number; playbackRate: number; preservesPitch: boolean }) => ({
+        time: element.currentTime,
+        rate: element.playbackRate,
+        pitch: element.preservesPitch,
+      }),
+    );
+
+  await expect(speed).toHaveValue('100');
+  await expect(practice.getByRole('button', { name: '100%' })).toBeDisabled();
+  await speed.fill('50');
+  await expect(practice.locator('output')).toHaveText('50%');
+  await expect(clock).toHaveText(/^0:00 \/ 0:3\d · 50%$/);
+  expect(await media()).toMatchObject({ rate: 0.5, pitch: true });
+
+  // Two seconds of playing move the clock about one second.
+  await practice.getByRole('button', { name: 'Play' }).click();
+  await expect(practice.getByRole('button', { name: 'Pause' })).toBeVisible();
+  const from = (await media()).time;
+  await page.waitForTimeout(2_000);
+  const advanced = (await media()).time - from;
+  expect(advanced).toBeGreaterThanOrEqual(0.8);
+  expect(advanced).toBeLessThanOrEqual(1.2);
+  await practice.getByRole('button', { name: 'Pause' }).click();
+
+  // A loop still wraps at half speed: 0.3 s before its end, 1.5 s of playing is 0.75 s of audio.
+  await page.getByRole('button', { name: 'Loop section A (2)' }).click();
+  const layer = page.locator('.timeline-loop');
+  const start = Number(await layer.getAttribute('data-start'));
+  const end = Number(await layer.getAttribute('data-end'));
+  await audio.evaluate((element: { currentTime: number }, to: number) => {
+    element.currentTime = to;
+  }, end - 0.3);
+  await practice.getByRole('button', { name: 'Play' }).click();
+  await page.waitForTimeout(1_500);
+  const now = (await media()).time;
+  expect(now).toBeGreaterThanOrEqual(start - 0.05);
+  expect(now).toBeLessThan(start + 1);
+  await practice.getByRole('button', { name: 'Pause' }).click();
+
+  // A rate from the browser's own menu: the clock shows it, the slider sits at its top.
+  await audio.evaluate((element: { playbackRate: number }) => {
+    element.playbackRate = 2;
+  });
+  await expect(clock).toHaveText(/ · 200%$/);
+  await expect(speed).toHaveValue('100');
+  await practice.getByRole('button', { name: '100%' }).click();
+  await expect(clock).toHaveText(/^\d:\d\d \/ 0:3\d$/);
+  expect((await media()).rate).toBe(1);
+});
