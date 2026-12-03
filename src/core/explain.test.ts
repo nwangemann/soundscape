@@ -167,6 +167,9 @@ describe('explain: keys', () => {
       'At 0:02 the music moves to G major, the dominant key, a fifth above C major, a close and bright move. From here the numerals are counted in G major.',
     );
     expect(dominant.at).toEqual([{ start: 2, end: 4, chordIndex: 2 }]);
+    expect(dominant.relation).toBe('dominant');
+    expect(modulationTo('A minor').relation).toBe('relative');
+    expect(modulationTo('Db major').relation).toBe('half step up');
     expect(modulationTo('F major').text).toContain('the subdominant key, a fifth below C major');
     expect(modulationTo('A minor').text).toContain('the relative minor of C major');
     expect(modulationTo('C minor').text).toContain('the parallel minor of C major');

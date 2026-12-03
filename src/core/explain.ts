@@ -63,6 +63,8 @@ export interface Explanation {
   readonly tentative?: Tentative;
   readonly cadence?: CadenceType;
   readonly numeral?: string;
+  /** For a modulation: how the new key relates to the one before (see `keyRelation`). */
+  readonly relation?: KeyRelation;
 }
 
 const SAME_TIME = 1e-6;
@@ -171,6 +173,7 @@ interface Finding {
   readonly span: ExplanationSpan;
   readonly cadence?: CadenceType;
   readonly numeral?: string;
+  readonly relation?: KeyRelation;
 }
 
 /** The key's text: home, scale, and what the mode adds. */
@@ -488,6 +491,7 @@ export function explain(analysis: Analysis): Explanation[] {
         ...(first >= 0 && { chordIndex: first }),
         ...(tentative && { tentative }),
       },
+      ...(previous && { relation: keyRelation(keyOf(previous), keyOf(segment)) }),
     });
   });
 
@@ -561,6 +565,7 @@ export function explain(analysis: Analysis): Explanation[] {
       ...(tentative && { tentative }),
       ...(first.cadence && { cadence: first.cadence }),
       ...(first.numeral && { numeral: first.numeral }),
+      ...(first.relation && { relation: first.relation }),
     };
   });
   const rank = (e: Explanation) => (e.kind === 'key' || e.kind === 'modulation' ? 0 : 1);
