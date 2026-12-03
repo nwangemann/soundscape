@@ -3,6 +3,7 @@ import type { Analysis, ChordEstimate } from '@/core/analysis.ts';
 import { ChordEditor } from './ChordEditor.tsx';
 import { chordConfidenceText, UNSURE_CHORDS_HINT } from './confidence.ts';
 import { editSummary, type CorrectionAction } from './corrections.ts';
+import { MELODY_NOTE, MelodyLane, type MelodyLaneState } from './MelodyLane.tsx';
 import {
   blockIndexAt,
   cadenceMarks,
@@ -40,6 +41,8 @@ interface ChordTimelineProps {
   readonly shownExplanation?: string | undefined;
   /** Show the key or key-change explanation with this id (from a key band). */
   readonly onShowExplanation?: (id: string) => void;
+  /** The melody lane under the chords; absent for score files. */
+  readonly melody?: MelodyLaneState | undefined;
   readonly ref?: Ref<ChordTimelineHandle>;
 }
 
@@ -71,6 +74,8 @@ const percent = (share: number) => `${(share * 100).toFixed(4)}%`;
  * a strip above that shows the keys over time, each change labelled by how it relates to the key
  * before ("dominant", "relative minor"); clicking a key shows its explanation.
  *
+ * Under the chords, for audio, a melody lane shows the detected melody line (see `MelodyLane`).
+ *
  * An explanation can ask it (through `ref`) to seek to a chord, and passes the range it is about
  * as `highlight`: those chords get an outline until another explanation is shown.
  */
@@ -83,6 +88,7 @@ export function ChordTimeline({
   highlight,
   shownExplanation,
   onShowExplanation,
+  melody,
   ref,
 }: ChordTimelineProps) {
   const audio = useRef<HTMLAudioElement>(null);
@@ -201,6 +207,7 @@ export function ChordTimeline({
               className="timeline-track"
               data-keys={showKeys || undefined}
               data-sections={sections.length > 0 || undefined}
+              data-melody={melody ? true : undefined}
               style={{ width: `max(100%, ${Math.ceil(length * PIXELS_PER_SECOND)}px)` }}
             >
               {showKeys && (
@@ -324,6 +331,15 @@ export function ChordTimeline({
                   );
                 })}
               </ol>
+              {melody && (
+                <MelodyLane
+                  state={melody}
+                  length={length}
+                  time={time + SEEK_SLACK}
+                  keys={analysis.keys}
+                  onSeek={seek}
+                />
+              )}
               <div
                 className="playhead"
                 aria-hidden="true"
@@ -335,7 +351,11 @@ export function ChordTimeline({
             <p>
               {formatClock(time)} / {formatClock(length)} · Click a chord to jump to it and change
               it{sections.length > 0 ? ', or a section to jump to it' : ''}
-              {showKeys ? '; click a key to read about it' : ''}.
+              {showKeys ? '; click a key to read about it' : ''}
+              {melody?.kind === 'notes' && melody.line.length > 0
+                ? '; click the melody to jump there'
+                : ''}
+              .
             </p>
             {edits > 0 && (
               <button type="button" onClick={() => onCorrect({ kind: 'undo' })}>
@@ -344,6 +364,7 @@ export function ChordTimeline({
             )}
           </div>
           {anyUnsure && <p className="timeline-legend">{UNSURE_CHORDS_HINT}</p>}
+          {melody && <p className="timeline-legend">{MELODY_NOTE}</p>}
           <p className="chord-editor-summary" aria-live="polite">
             {summary}
           </p>

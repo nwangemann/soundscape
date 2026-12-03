@@ -1,7 +1,8 @@
 // Layout and lookup for the chord timeline. No React and no DOM types, so it is unit-tested in Node.
 import type { ChordEstimate, KeyEstimate, SectionEstimate } from '@/core/analysis.ts';
 import type { Chord } from '@/core/chord.ts';
-import { chordName, numeralFlats, usesFlats } from '@/core/spelling.ts';
+import type { NoteEvent } from '@/core/notes.ts';
+import { chordName, noteName, numeralFlats, usesFlats } from '@/core/spelling.ts';
 import {
   tonalityOf,
   type CadenceEstimate,
@@ -302,4 +303,63 @@ export function keyBands(keys: readonly KeyEstimate[], length: number): KeyBand[
 export function formatClock(seconds: number): string {
   const whole = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+/** One note of the melody lane. `left` and `width` are shares of the timeline, `top` of the lane. */
+export interface MelodyMark {
+  readonly start: number;
+  readonly end: number;
+  readonly left: number;
+  readonly width: number;
+  /** 0 for the highest note of the line, 1 for the lowest. */
+  readonly top: number;
+  readonly pitch: number;
+  /** Note name with its octave, spelled for the key at its time: "Bb4". */
+  readonly name: string;
+}
+
+export interface MelodyLayout {
+  readonly notes: readonly MelodyMark[];
+  /** In words, for a screen reader: "24 notes from D4 to A5". */
+  readonly description: string;
+}
+
+/** A MIDI note as a name with its octave (60 is C4), with flats or sharps. */
+export function pitchName(pitch: number, flats = false): string {
+  return `${noteName(pitch, flats)}${Math.floor(pitch / 12) - 1}`;
+}
+
+/**
+ * Lay out a melody line (notes in time order that do not overlap, from `melodyLine`) on a
+ * timeline `length` seconds long, clipped to it. The lowest and highest notes span the lane's
+ * height; a line on one pitch sits in the middle.
+ */
+export function layoutMelody(
+  line: readonly NoteEvent[],
+  length: number,
+  keys?: readonly KeyEstimate[],
+): MelodyLayout {
+  const shown = line.filter((note) => note.start < length && note.end > note.start);
+  if (!shown.length || !(length > 0)) return { notes: [], description: 'No melody notes found' };
+  const pitches = shown.map((note) => note.pitch);
+  const low = Math.min(...pitches);
+  const high = Math.max(...pitches);
+  const notes = shown.map((note) => {
+    const end = Math.min(note.end, length);
+    return {
+      start: note.start,
+      end,
+      left: note.start / length,
+      width: (end - note.start) / length,
+      top: high === low ? 0.5 : (high - note.pitch) / (high - low),
+      pitch: note.pitch,
+      name: pitchName(note.pitch, flatsAt(keys, note.start)),
+    };
+  });
+  const range =
+    low === high ? `on ${pitchName(low)}` : `from ${pitchName(low)} to ${pitchName(high)}`;
+  return {
+    notes,
+    description: `${notes.length} ${notes.length === 1 ? 'note' : 'notes'} ${range}`,
+  };
 }

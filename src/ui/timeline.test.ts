@@ -11,6 +11,8 @@ import {
   formatClock,
   keyBands,
   layoutBlocks,
+  layoutMelody,
+  pitchName,
   sectionBands,
   timelineLength,
   usesFlats,
@@ -320,5 +322,42 @@ describe('keyBands', () => {
     expect(bands[1]?.description).toBe('Eb major from 0:20 to 0:30, a half step up from D major');
     expect(keyBands([], 10)).toEqual([]);
     expect(keyBands([{ start: 0, end: 1, tonic: 0, mode: 'major' }], 0)).toEqual([]);
+  });
+});
+
+const note = (start: number, end: number, pitch: number) => ({ start, end, pitch, velocity: 1 });
+
+describe('melody lane', () => {
+  it('names pitches with their octave, sharps or flats', () => {
+    expect(pitchName(60)).toBe('C4');
+    expect(pitchName(70)).toBe('A#4');
+    expect(pitchName(70, true)).toBe('Bb4');
+    expect(pitchName(47)).toBe('B2');
+  });
+
+  it('places notes by time and pitch, spelled for the key at their time, clipped to the timeline', () => {
+    const keys = [
+      { start: 0, end: 5, tonic: 7, mode: 'major' as const },
+      { start: 5, end: 10, tonic: 5, mode: 'major' as const },
+    ];
+    const layout = layoutMelody(
+      [note(0, 1, 62), note(1, 2, 70), note(6, 7, 70), note(9, 12, 74), note(12, 13, 80)],
+      10,
+      keys,
+    );
+    expect(layout.notes.map((n) => [n.left, n.width, n.top, n.name])).toEqual([
+      [0, 0.1, 1, 'D4'],
+      [0.1, 0.1, 1 / 3, 'A#4'],
+      [0.6, 0.1, 1 / 3, 'Bb4'],
+      [0.9, 0.1, 0, 'D5'],
+    ]);
+    expect(layout.description).toBe('4 notes from D4 to D5');
+  });
+
+  it('centres a line on one pitch and handles no notes', () => {
+    const one = layoutMelody([note(0, 1, 64)], 4);
+    expect(one.notes[0]?.top).toBe(0.5);
+    expect(one.description).toBe('1 note on E4');
+    expect(layoutMelody([], 4)).toEqual({ notes: [], description: 'No melody notes found' });
   });
 });

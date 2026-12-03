@@ -12,6 +12,8 @@ import { ResultsHeader } from '@/ui/ResultsHeader.tsx';
 import { Upload } from '@/ui/Upload.tsx';
 import { analyzeFile, type ProgressStage } from '@/worker/client.ts';
 import { detectMelody, type MelodyResult } from '@/worker/melody.ts';
+import { melodyLine } from '@/core/melody.ts';
+import type { MelodyLaneState } from '@/ui/MelodyLane.tsx';
 
 type State =
   | { readonly kind: 'idle' }
@@ -28,7 +30,7 @@ type State =
       readonly audioUrl: string;
       readonly analysis: Analysis;
       readonly seconds: number;
-      /** Detected notes, filled in after the chords are shown (ADR 0023); shown from P2.9d on. */
+      /** Detected notes, filled in after the chords are shown (ADR 0023), for the melody lane. */
       readonly melody?: MelodyState;
     }
   | { readonly kind: 'error'; readonly message: string };
@@ -124,6 +126,7 @@ export function App() {
           audioUrl={state.audioUrl}
           analysis={state.analysis}
           seconds={state.seconds}
+          melody={state.melody}
         />
       )}
       {state.kind === 'error' && <p role="alert">{state.message}</p>}
@@ -136,6 +139,13 @@ interface ResultsProps {
   readonly audioUrl: string;
   readonly analysis: Analysis;
   readonly seconds: number;
+  readonly melody?: MelodyState | undefined;
+}
+
+/** The lane's view of the melody: detected notes become one line (`melodyLine`). */
+function melodyLane(melody: MelodyState | undefined): MelodyLaneState | undefined {
+  if (!melody) return undefined;
+  return melody.kind === 'notes' ? { kind: 'notes', line: melodyLine(melody.notes) } : melody;
 }
 
 /**
@@ -145,7 +155,8 @@ interface ResultsProps {
  * seeks the timeline to its chord and highlights the chords it is about; a key on the timeline's
  * key strip shows its explanation the same way.
  */
-function Results({ name, audioUrl, analysis, seconds }: ResultsProps) {
+function Results({ name, audioUrl, analysis, seconds, melody }: ResultsProps) {
+  const lane = useMemo(() => melodyLane(melody), [melody]);
   const [edits, correct] = useReducer(correctionsReducer, []);
   const corrected = useMemo(() => correctedAnalysis(analysis, edits), [analysis, edits]);
   const explanations = useMemo(() => explain(corrected), [corrected]);
@@ -172,6 +183,7 @@ function Results({ name, audioUrl, analysis, seconds }: ResultsProps) {
         highlight={shown?.span}
         shownExplanation={shown?.id}
         onShowExplanation={showById}
+        melody={lane}
         ref={timeline}
       />
       <ExplanationPanel explanations={explanations} shown={shown} onShow={show} />

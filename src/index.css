@@ -251,9 +251,14 @@ body {
 .timeline-track {
   --keys-height: 0rem;
   --sections-height: 0rem;
+  --melody-height: 0rem;
   --strips-height: calc(var(--keys-height) + var(--sections-height));
   position: relative;
-  height: calc(6.5rem + var(--strips-height));
+  height: calc(6.5rem + var(--strips-height) + var(--melody-height));
+}
+
+.timeline-track[data-melody] {
+  --melody-height: 4rem;
 }
 
 .timeline-track[data-keys] {
@@ -400,7 +405,7 @@ body {
 .timeline-chords li {
   position: absolute;
   top: calc(1.75rem + var(--strips-height));
-  bottom: 0.5rem;
+  bottom: calc(0.5rem + var(--melody-height));
   padding: 0 1px;
 }
 
@@ -532,6 +537,63 @@ body {
 
 .cadence[data-type='half'] {
   color: #d2a8ff;
+}
+
+/* The melody lane: under the chords, across the whole track, so it scrolls with them. */
+.timeline-melody {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.4rem;
+  height: calc(var(--melody-height) - 0.4rem);
+  border-top: 1px dashed #30363d;
+  /* The page centres its content; the caption belongs at the lane's start. */
+  text-align: start;
+}
+
+.melody-caption {
+  position: sticky;
+  left: 0.4rem;
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: baseline;
+  margin: 0.15rem 0.4rem 0;
+  color: #8b949e;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.melody-beta {
+  padding: 0 0.3rem;
+  border: 1px solid #484f58;
+  border-radius: 3px;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.melody-status[data-kind='notes'] {
+  color: #f0f6fc;
+  font-variant-numeric: tabular-nums;
+}
+
+.melody-notes {
+  position: absolute;
+  inset: 1.25rem 0 0.15rem;
+  cursor: pointer;
+}
+
+.melody-note {
+  position: absolute;
+  min-width: 2px;
+  height: 0.4rem;
+  border-radius: 2px;
+  background: #58a6ff;
+}
+
+.melody-note[data-current] {
+  background: #f0f6fc;
 }
 
 .playhead {
