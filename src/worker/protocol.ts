@@ -1,4 +1,5 @@
 import type { Analysis, AnalysisStage } from '@/core/analysis.ts';
+import type { NoteEvent } from '@/core/notes.ts';
 
 /** Main thread → worker: decoded audio, one array per channel, transferred rather than copied. */
 export interface AnalyzeRequest {
@@ -38,3 +39,31 @@ export type WorkerMessage =
       readonly audio?: ArrayBuffer;
     }
   | { readonly type: 'error'; readonly message: string; readonly input?: true };
+
+/** Sample rate the melody model takes: mono audio is resampled to it on the main thread. */
+export const MELODY_SAMPLE_RATE = 22050;
+
+/** Main thread → melody worker: mono audio at `MELODY_SAMPLE_RATE`, transferred. */
+export interface MelodyRequest {
+  readonly type: 'melody';
+  readonly id: number;
+  readonly samples: Float32Array;
+}
+
+/**
+ * Melody worker → main thread. One `notes`, `unavailable` or `error` ends each request.
+ * `unavailable` means there is no hardware-accelerated WebGL, so no notes are detected.
+ * `tensorBytes` is what TF.js holds after the run, which returns to its level after the model
+ * loaded when the run cleaned up after itself.
+ */
+export type MelodyMessage =
+  | { readonly type: 'progress'; readonly id: number; readonly fraction: number }
+  | {
+      readonly type: 'notes';
+      readonly id: number;
+      readonly notes: readonly NoteEvent[];
+      readonly seconds: number;
+      readonly tensorBytes: number;
+    }
+  | { readonly type: 'unavailable'; readonly id: number; readonly message: string }
+  | { readonly type: 'error'; readonly id: number; readonly message: string };

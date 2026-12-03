@@ -1,6 +1,6 @@
 # Third-party notices
 
-npm dependencies and their licences are listed in [docs/dependencies.md](docs/dependencies.md). The app bundles one third-party asset.
+npm dependencies and their licences are listed in [docs/dependencies.md](docs/dependencies.md). The app bundles two third-party assets.
 
 ## Sample recording
 
@@ -9,3 +9,11 @@ npm dependencies and their licences are listed in [docs/dependencies.md](docs/de
 - **Changes:** converted from 16-bit 44.1 kHz WAV to FLAC (lossless) with `afconvert`; the audio is otherwise unchanged.
 - **Credit:** Q. Xi, R. Bittner, J. Pauwels, X. Ye, J. P. Bello, "GuitarSet: A Dataset for Guitar Transcription", ISMIR 2018. Zenodo record [10.5281/zenodo.3371780](https://doi.org/10.5281/zenodo.3371780).
 - **Licence:** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app shows this credit and licence beside the button.
+
+## Basic Pitch model
+
+- **Files:** `public/models/basic-pitch/model.json` and `public/models/basic-pitch/group1-shard1of1.bin` (served as `models/basic-pitch/…`), loaded by the melody worker from the app's own origin.
+- **What:** the trained Basic Pitch note-transcription model (16,782 parameters) in TensorFlow.js graph-model format, as shipped in the npm package `@spotify/basic-pitch` 1.0.1.
+- **Changes:** none; copied unchanged from `node_modules/@spotify/basic-pitch/model/`.
+- **Credit:** Copyright 2022 Spotify AB. R. M. Bittner, J. J. Bosch, D. Rubinstein, G. Meseguer-Brocal, S. Ewert, "A Lightweight Instrument-Agnostic Model for Polyphonic Note Transcription and Multipitch Estimation", ICASSP 2022.
+- **Licence:** [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The package ships no NOTICE file.

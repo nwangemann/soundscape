@@ -6,3 +6,4 @@ playwright-report
 .claude
 AGENTS.md
 testset
+public/models

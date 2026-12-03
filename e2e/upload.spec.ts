@@ -70,10 +70,10 @@ test('a picked clip is analysed and nothing but the app itself is fetched', asyn
     expect(url.origin, request.url).toBe(origin);
     expect(request.method, request.url).toBe('GET');
     expect(request.body, request.url).toBe(false);
-    expect(url.pathname, request.url).toMatch(/^\/(?:$|favicon\.svg$|assets\/)/);
+    expect(url.pathname, request.url).toMatch(/^\/(?:$|favicon\.svg$|assets\/|models\/)/);
   }
-  // After the page loaded, the only fetch is the worker's script; the player reads the file from
-  // a local blob: URL.
+  // After the page loaded, the only fetches are the workers' scripts and, where the melody runs,
+  // its model; the player reads the file from a local blob: URL.
   const later = requests
     .slice(loaded)
     .map((request) => new URL(request.url))
@@ -81,7 +81,10 @@ test('a picked clip is analysed and nothing but the app itself is fetched', asyn
     .map((url) => url.pathname);
   // Seeing that fetch also shows the listener catches worker requests.
   expect(later.length).toBeGreaterThan(0);
-  for (const path of later) expect(path).toMatch(/^\/assets\/analysis\.worker-[\w-]+\.js$/);
+  for (const path of later)
+    expect(path).toMatch(
+      /^\/(?:assets\/(?:analysis|melody)\.worker-[\w-]+\.js|models\/basic-pitch\/(?:model\.json|group1-shard1of1\.bin))$/,
+    );
 });
 
 test('a dropped clip is analysed', async ({ page }) => {

@@ -2,6 +2,7 @@
 // hand it to the worker and resolve with its result. Nothing leaves the device.
 import type { Analysis } from '@/core/analysis.ts';
 import { scoreFormat } from '@/ui/files.ts';
+import { resampleForMelody } from './melody.ts';
 import type { AnalyzeRequest, WorkerMessage, WorkerRequest, WorkerStage } from './protocol.ts';
 
 export interface DecodedAudio {
@@ -16,6 +17,11 @@ export interface AnalysisResult {
   readonly seconds: number;
   /** For a MIDI or MusicXML file, its notes rendered as a WAV for playback. */
   readonly audio?: Blob;
+  /**
+   * For an audio file, its mono mix at the melody model's 22.05 kHz, ready for `detectMelody`
+   * once the chords are shown. Undefined for score files, or if resampling failed.
+   */
+  readonly melodyAudio?: Float32Array;
 }
 
 export type ProgressStage = 'decoding' | WorkerStage;
@@ -95,7 +101,8 @@ export function analyzeInWorker(
 /**
  * Analyse a file off the main thread, reporting progress from 0 to 1. Audio is decoded here
  * first; a MIDI or MusicXML file goes to the worker as bytes, and its result carries the notes
- * rendered as a WAV (`audio`) for playback.
+ * rendered as a WAV (`audio`) for playback. Audio also comes back resampled for the melody
+ * (`melodyAudio`).
  */
 export async function analyzeFile(
   file: Blob & { readonly name?: string },
@@ -109,5 +116,9 @@ export async function analyzeFile(
   }
   onProgress?.('decoding', 0);
   const audio = await decodeAudio(await file.arrayBuffer());
-  return analyzeInWorker(audio, onProgress);
+  // Copies the channels before they are transferred, and renders alongside the analysis.
+  const melodyAudio = resampleForMelody(audio.channels, audio.sampleRate).catch(() => undefined);
+  const result = await analyzeInWorker(audio, onProgress);
+  const resampled = await melodyAudio;
+  return resampled ? { ...result, melodyAudio: resampled } : result;
 }

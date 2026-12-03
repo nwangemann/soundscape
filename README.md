@@ -7,8 +7,9 @@ The music theory of your recording. Drop in an audio file and get a readable bre
 ## Stack
 
 - React 19 for the interface; analysis in plain TypeScript, run in a Web Worker
+- Notes for the melody from Spotify's Basic Pitch model (TensorFlow.js on WebGL) in a second worker, loaded only after the chords are shown
 - Vite 8, TypeScript 7 (strict), oxlint, Prettier
-- Vitest for unit tests, Playwright for browser tests (upload, analysis, chord timeline, sections strip, confidence shading, chord corrections, explanations, MIDI and MusicXML import, export, the bundled sample, no network use)
+- Vitest for unit tests, Playwright for browser tests (upload, analysis, chord timeline, sections strip, confidence shading, chord corrections, explanations, MIDI and MusicXML import, export, the melody worker, the bundled sample, no network use)
 
 The analysis (key profiles, chroma, chord templates, beat tracking) is written in this repository, not taken from a library; see [docs/architecture.md](docs/architecture.md).
 

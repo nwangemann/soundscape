@@ -11,6 +11,7 @@ import { ExportActions } from '@/ui/ExportActions.tsx';
 import { ResultsHeader } from '@/ui/ResultsHeader.tsx';
 import { Upload } from '@/ui/Upload.tsx';
 import { analyzeFile, type ProgressStage } from '@/worker/client.ts';
+import { detectMelody, type MelodyResult } from '@/worker/melody.ts';
 
 type State =
   | { readonly kind: 'idle' }
@@ -27,7 +28,15 @@ type State =
       readonly audioUrl: string;
       readonly analysis: Analysis;
       readonly seconds: number;
+      /** Detected notes, filled in after the chords are shown (ADR 0023); shown from P2.9d on. */
+      readonly melody?: MelodyState;
     }
+  | { readonly kind: 'error'; readonly message: string };
+
+/** The melody runs as a second stage after the chord result. */
+type MelodyState =
+  | { readonly kind: 'working'; readonly fraction: number }
+  | MelodyResult
   | { readonly kind: 'error'; readonly message: string };
 
 export function App() {
@@ -57,9 +66,24 @@ export function App() {
         audioUrl: audioUrl.current,
         analysis: result.analysis,
         seconds: result.seconds,
+        ...(result.melodyAudio && { melody: { kind: 'working', fraction: 0 } }),
       });
+      if (result.melodyAudio) void runMelody(result.melodyAudio, audioUrl.current);
     } catch (error) {
       setState({ kind: 'error', message: describeError(error, file, stage) });
+    }
+  }
+
+  /** Detect the notes after the chords are shown; a newer file in the meantime wins. */
+  async function runMelody(samples: Float32Array, url: string) {
+    const update = (melody: MelodyState) =>
+      setState((current) =>
+        current.kind === 'done' && current.audioUrl === url ? { ...current, melody } : current,
+      );
+    try {
+      update(await detectMelody(samples, (fraction) => update({ kind: 'working', fraction })));
+    } catch (error) {
+      update({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
     }
   }
 
