@@ -1,10 +1,19 @@
 import { useState, type Dispatch } from 'react';
 import type { Analysis } from '@/core/analysis.ts';
+import { isLowConfidence } from '@/core/confidence.ts';
 import { suggestKey } from '@/core/correction.ts';
 import { keyLabel } from '@/core/explain.ts';
 import type { CorrectionAction } from './corrections.ts';
 import { KeyEditor } from './KeyEditor.tsx';
-import { formatDuration, formatTempo, keySuggestionText, summarizeKeys } from './summary.ts';
+import { MeterEditor } from './MeterEditor.tsx';
+import {
+  BARS_GUESS_NOTE,
+  formatDuration,
+  formatMeter,
+  formatTempo,
+  keySuggestionText,
+  summarizeKeys,
+} from './summary.ts';
 
 interface ResultsHeaderProps {
   /** The analysed file's name. */
@@ -13,19 +22,23 @@ interface ResultsHeaderProps {
   readonly analysis: Analysis;
   /** Time the analysis took, in seconds. */
   readonly seconds: number;
-  /** Records a key correction in the same undoable list as the chord corrections. */
+  /** Records a key or bar correction in the same undoable list as the chord corrections. */
   readonly onCorrect: Dispatch<CorrectionAction>;
 }
 
 /**
  * The top of the results: the file, its main key (with a note when it changes key, shaded by
- * confidence with a warning when it is uncertain), its tempo and how long the analysis took. A
- * status region, so screen readers announce it when it appears. Under it, "Change key" opens a
- * key editor, and a line offers a key when the listener's chord corrections fit another one better.
+ * confidence with a warning when it is uncertain), its tempo and meter (with a note when the bars
+ * are a guess) and how long the analysis took. A status region, so screen readers announce it
+ * when it appears. Under it, "Change key" opens a key editor, the meter opens a meter editor, and
+ * a line offers a key when the listener's chord corrections fit another one better.
  */
 export function ResultsHeader({ fileName, analysis, seconds, onCorrect }: ResultsHeaderProps) {
   const key = summarizeKeys(analysis.keys);
   const [editing, setEditing] = useState(false);
+  const [editingMeter, setEditingMeter] = useState(false);
+  const meter = analysis.beatsPerBar;
+  const barsGuessed = isLowConfidence(analysis.barConfidence) && !analysis.barsUserSet;
   const keys = analysis.keys ?? [];
   const suggestion = suggestKey(analysis);
   const current = suggestion && keys[suggestion.index];
@@ -49,7 +62,24 @@ export function ResultsHeader({ fileName, analysis, seconds, onCorrect }: Result
           </div>
           <div>
             <dt>Tempo</dt>
-            <dd>{formatTempo(analysis.tempo)}</dd>
+            <dd className="results-tempo">
+              {formatTempo(analysis.tempo)}
+              {meter !== undefined && (
+                <>
+                  {' · '}
+                  <button
+                    type="button"
+                    className="results-meter"
+                    aria-expanded={editingMeter}
+                    onClick={() => setEditingMeter((open) => !open)}
+                  >
+                    {formatMeter(meter)}
+                  </button>
+                </>
+              )}
+              {analysis.barsUserSet && <span className="results-note"> bars set by you</span>}
+              {barsGuessed && <span className="results-note"> {BARS_GUESS_NOTE}</span>}
+            </dd>
           </div>
           <div>
             <dt>Analysis time</dt>
@@ -57,8 +87,26 @@ export function ResultsHeader({ fileName, analysis, seconds, onCorrect }: Result
           </div>
         </dl>
       </section>
-      {keys.length > 0 && (
+      {(keys.length > 0 || (editingMeter && meter !== undefined)) && (
         <div className="key-actions">
+          {editingMeter && meter !== undefined && (
+            <MeterEditor
+              // Start the field again whenever the meter changes from outside (undo, reset).
+              key={meter}
+              beatsPerBar={meter}
+              userSet={analysis.barsUserSet === true}
+              onApply={(beatsPerBar) =>
+                onCorrect({
+                  kind: 'setBars',
+                  beatsPerBar,
+                  anchor: analysis.downbeats?.[0] ?? analysis.beats?.[0] ?? 0,
+                })
+              }
+              onRescale={(scale) => onCorrect({ kind: 'rescaleBeats', scale })}
+              onReset={() => onCorrect({ kind: 'resetBars' })}
+              onClose={() => setEditingMeter(false)}
+            />
+          )}
           {suggestion && current && (
             <p className="key-suggestion">
               {keySuggestionText(
@@ -79,15 +127,17 @@ export function ResultsHeader({ fileName, analysis, seconds, onCorrect }: Result
               </button>
             </p>
           )}
-          <button
-            type="button"
-            className="key-change"
-            aria-expanded={editing}
-            onClick={() => setEditing((open) => !open)}
-          >
-            Change key
-          </button>
-          {editing && (
+          {keys.length > 0 && (
+            <button
+              type="button"
+              className="key-change"
+              aria-expanded={editing}
+              onClick={() => setEditing((open) => !open)}
+            >
+              Change key
+            </button>
+          )}
+          {editing && keys.length > 0 && (
             <KeyEditor
               // Start the fields again whenever the keys change from outside (undo, a suggestion).
               key={keys.map((k) => `${k.tonic}:${k.mode}`).join(' ')}

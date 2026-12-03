@@ -1,4 +1,5 @@
 import type { Analysis, ChordEstimate, KeyEstimate } from './analysis.ts';
+import { tempoFromBeats } from './beat.ts';
 import { sameChord, type Chord } from './chord.ts';
 import {
   findCadences,
@@ -144,4 +145,81 @@ export function suggestKey(analysis: Analysis): KeySuggestion | undefined {
     }
   }
   return undefined;
+}
+
+/** How the listener places the bars: beats in a bar and a time a bar starts at. */
+export interface BarChoice {
+  readonly beatsPerBar: number;
+  /** Seconds; the nearest beat becomes a downbeat. */
+  readonly anchor: number;
+}
+
+/** Index of the beat nearest to `time`; -1 when there are no beats. */
+function nearestBeat(beats: readonly number[], time: number): number {
+  let best = -1;
+  for (const [i, beat] of beats.entries()) {
+    const current = beats[best];
+    if (current === undefined || Math.abs(beat - time) < Math.abs(current - time)) best = i;
+  }
+  return best;
+}
+
+/** Every `beatsPerBar`-th beat, running both ways from the beat at `anchor`. */
+function barsFrom(beats: readonly number[], beatsPerBar: number, anchor: number): number[] {
+  return beats.filter((_, i) => (((i - anchor) % beatsPerBar) + beatsPerBar) % beatsPerBar === 0);
+}
+
+/**
+ * The analysis with bars the listener placed: the beat nearest `anchor` becomes a downbeat and
+ * downbeats run both ways from it every `beatsPerBar` beats. The bars are marked `barsUserSet`
+ * with full confidence. Beats, chords and sections are kept (sections are snapped to bars only
+ * during the analysis). Without beats, or with a meter under 1, nothing changes.
+ */
+export function correctBars(analysis: Analysis, bars: BarChoice): Analysis {
+  const beats = analysis.beats ?? [];
+  const meter = Math.round(bars.beatsPerBar);
+  const anchor = nearestBeat(beats, bars.anchor);
+  if (anchor < 0 || meter < 1) return analysis;
+  return {
+    ...analysis,
+    downbeats: barsFrom(beats, meter, anchor),
+    beatsPerBar: meter,
+    barConfidence: 1,
+    barsUserSet: true,
+  };
+}
+
+/**
+ * The analysis with the beat halved or doubled, for a tracker that locked onto twice or half the
+ * felt pulse. Half keeps every other beat, on the phase that holds the first downbeat (the first
+ * beat when there are no bars); double puts a beat midway between each pair. The tempo is
+ * measured again from the new beats. Beats per bar is kept, so the downbeats are rebuilt from the
+ * first one: a bar of four beats at half-time lasts twice as long. Chords are untouched.
+ * Fewer than two beats change nothing.
+ */
+export function rescaleBeats(analysis: Analysis, scale: 'half' | 'double'): Analysis {
+  const beats = analysis.beats ?? [];
+  if (beats.length < 2) return analysis;
+  const firstBar = analysis.downbeats?.[0];
+  const phase = firstBar === undefined ? 0 : nearestBeat(beats, firstBar) % 2;
+  const rescaled =
+    scale === 'half'
+      ? beats.filter((_, i) => i % 2 === phase)
+      : beats.flatMap((beat, i) => {
+          const next = beats[i + 1];
+          return next === undefined ? [beat] : [beat, (beat + next) / 2];
+        });
+  const factor = scale === 'half' ? 0.5 : 2;
+  const tempo =
+    tempoFromBeats(rescaled) ??
+    (analysis.tempo === undefined ? undefined : analysis.tempo * factor);
+  const meter = analysis.beatsPerBar;
+  const anchor = firstBar === undefined ? -1 : nearestBeat(rescaled, firstBar);
+  return {
+    ...analysis,
+    beats: rescaled,
+    ...(tempo !== undefined && { tempo }),
+    ...(meter !== undefined &&
+      anchor >= 0 && { downbeats: barsFrom(rescaled, meter, anchor), barsUserSet: true }),
+  };
 }

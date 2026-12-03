@@ -395,6 +395,16 @@ export function ChordTimeline({
               flats={flats}
               onApply={(chord) => onCorrect({ kind: 'set', index: selected, chord })}
               onReset={() => onCorrect({ kind: 'reset', index: selected })}
+              onBarStart={
+                analysis.beats && analysis.beats.length > 0
+                  ? () =>
+                      onCorrect({
+                        kind: 'setBars',
+                        beatsPerBar: analysis.beatsPerBar ?? 4,
+                        anchor: selectedBlock.start,
+                      })
+                  : undefined
+              }
               onClose={closeEditor}
             />
           )}

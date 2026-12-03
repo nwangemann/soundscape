@@ -78,6 +78,8 @@ export interface Analysis {
   readonly beatsPerBar?: number;
   /** How sure the bar placement is, 0–1. */
   readonly barConfidence?: number;
+  /** The listener set the bars or rescaled the beat (see `correctBars`, `rescaleBeats`). */
+  readonly barsUserSet?: true;
   /** The form: sections in time order, labelled so repeats share a label. */
   readonly sections?: readonly SectionEstimate[];
 }

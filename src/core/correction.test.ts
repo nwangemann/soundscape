@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Analysis, ChordEstimate } from './analysis';
 import type { Chord } from './chord';
-import { correctChord, correctKey, mergeRepeats, reharmonize, suggestKey } from './correction';
+import {
+  correctBars,
+  correctChord,
+  correctKey,
+  mergeRepeats,
+  reharmonize,
+  rescaleBeats,
+  suggestKey,
+} from './correction';
 
 const maj = (root: number): Chord => ({ root, quality: 'maj' });
 const min = (root: number): Chord => ({ root, quality: 'min' });
@@ -168,5 +176,67 @@ describe('suggestKey', () => {
     const analysis = corrected([1, maj(5)], [2, min(9)]);
     const keys = correctKey(analysis.keys ?? [], 0, { tonic: 7, mode: 'major' });
     expect(suggestKey({ ...analysis, keys })).toBeUndefined();
+  });
+});
+
+// Twelve beats at 120 BPM, bars of four from the first beat.
+const BEATS = Array.from({ length: 12 }, (_, i) => i / 2);
+const BARRED: Analysis = {
+  ...DETECTED,
+  beats: BEATS,
+  downbeats: [0, 2, 4],
+  beatsPerBar: 4,
+  barConfidence: 0.1,
+};
+
+describe('correctBars', () => {
+  it('runs bars both ways from the beat nearest the anchor', () => {
+    const out = correctBars(BARRED, { beatsPerBar: 3, anchor: 2.6 });
+    expect(out.downbeats).toEqual([1, 2.5, 4, 5.5]);
+    expect(out).toMatchObject({ beatsPerBar: 3, barConfidence: 1, barsUserSet: true });
+  });
+
+  it('keeps beats, tempo and chords', () => {
+    const out = correctBars(BARRED, { beatsPerBar: 2, anchor: 0 });
+    expect(out.downbeats).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(out.beats).toBe(BEATS);
+    expect(out.tempo).toBe(120);
+    expect(out.chords).toBe(LOOP);
+  });
+
+  it('changes nothing without beats', () => {
+    const none: Analysis = { chords: LOOP };
+    expect(correctBars(none, { beatsPerBar: 3, anchor: 0 })).toBe(none);
+  });
+});
+
+describe('rescaleBeats', () => {
+  it('halves on the phase that holds the first downbeat', () => {
+    const offbeat = { ...BARRED, downbeats: [0.5, 2.5, 4.5] };
+    const out = rescaleBeats(offbeat, 'half');
+    expect(out.beats).toEqual([0.5, 1.5, 2.5, 3.5, 4.5, 5.5]);
+    expect(out.tempo).toBeCloseTo(60, 9);
+    expect(out.downbeats).toEqual([0.5, 4.5]);
+    expect(out.beatsPerBar).toBe(4);
+  });
+
+  it('doubles with midpoints and rebuilds the bars from the first downbeat', () => {
+    const out = rescaleBeats(BARRED, 'double');
+    expect(out.beats).toHaveLength(23);
+    expect(out.beats?.[1]).toBe(0.25);
+    expect(out.tempo).toBeCloseTo(240, 9);
+    expect(out.downbeats).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(out.chords).toBe(LOOP);
+    expect(out.barsUserSet).toBe(true);
+  });
+
+  it('keeps the old tempo scaled when too few beats are left to measure it', () => {
+    const short: Analysis = { tempo: 100, beats: [0, 0.6, 1.2] };
+    expect(rescaleBeats(short, 'half')).toEqual({ tempo: 50, beats: [0, 1.2] });
+  });
+
+  it('changes nothing with fewer than two beats', () => {
+    const one: Analysis = { tempo: 100, beats: [0] };
+    expect(rescaleBeats(one, 'double')).toBe(one);
   });
 });

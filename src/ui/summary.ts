@@ -63,6 +63,15 @@ export function formatTempo(bpm: number | undefined): string {
     : `${Math.round(bpm)} BPM`;
 }
 
+/** The meter as the header names it: "4 beats per bar", "1 beat per bar". */
+export function formatMeter(beatsPerBar: number): string {
+  return `${beatsPerBar} ${beatsPerBar === 1 ? 'beat' : 'beats'} per bar`;
+}
+
+/** The header's note when the bar placement is unsure, and how to fix it. */
+export const BARS_GUESS_NOTE =
+  'Bar lines are a guess: set the beats per bar here, or pick a chord and choose “A bar starts here”.';
+
 /** A short duration: "0.8 s" under 10 s, "12 s" under a minute, then "1 min 5 s". */
 export function formatDuration(seconds: number): string {
   if (seconds < 9.95) return `${seconds.toFixed(1)} s`;

@@ -75,6 +75,38 @@ describe('correctedAnalysis', () => {
     expect(out.cadences?.map((c) => c.type)).toEqual(['authentic']);
     expect(out.keys).toBe(DETECTED.keys);
   });
+
+  it('places bars, rescales the beat, and resets to the detected bars', () => {
+    const barred: Analysis = {
+      ...DETECTED,
+      tempo: 120,
+      beats: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5],
+      downbeats: [0, 2],
+      beatsPerBar: 4,
+      barConfidence: 0.1,
+    };
+    const three = correctedAnalysis(barred, [{ kind: 'setBars', beatsPerBar: 3, anchor: 0.5 }]);
+    expect(three).toMatchObject({ downbeats: [0.5, 2, 3.5], beatsPerBar: 3, barsUserSet: true });
+    const half = correctedAnalysis(barred, [
+      { kind: 'setBars', beatsPerBar: 2, anchor: 0.5 },
+      { kind: 'rescaleBeats', scale: 'half' },
+    ]);
+    expect(half.beats).toEqual([0.5, 1.5, 2.5, 3.5]);
+    expect(half.downbeats).toEqual([0.5, 2.5]);
+    const reset = correctedAnalysis(barred, [
+      { kind: 'rescaleBeats', scale: 'double' },
+      { kind: 'set', index: 2, chord: maj(7) },
+      { kind: 'resetBars' },
+    ]);
+    expect(reset).toMatchObject({ beats: barred.beats, downbeats: [0, 2], barConfidence: 0.1 });
+    expect(reset.barsUserSet).toBeUndefined();
+    expect(reset.chords?.[2]).toMatchObject({ userSet: true });
+  });
+
+  it('undo drops a bar edit like any other', () => {
+    const edits = correctionsReducer([{ kind: 'resetBars' }], { kind: 'undo' });
+    expect(edits).toEqual([]);
+  });
 });
 
 describe('editor values', () => {

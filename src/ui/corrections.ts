@@ -1,18 +1,30 @@
-// The listener's chord corrections as an undoable list of edits. No React and no DOM types, so it
+// The listener's corrections (chords, keys, bars) as an undoable list of edits. No React and no DOM types, so it
 // is unit-tested in Node; the theory (numerals, cadences) is recomputed by `src/core/correction`.
 import type { Analysis, ChordEstimate, KeyEstimate } from '@/core/analysis.ts';
 import type { Chord, ChordQuality } from '@/core/chord.ts';
-import { correctChord, correctKey, reharmonize, type KeyChoice } from '@/core/correction.ts';
+import {
+  correctBars,
+  correctChord,
+  correctKey,
+  reharmonize,
+  rescaleBeats,
+  type BarChoice,
+  type KeyChoice,
+} from '@/core/correction.ts';
 
 /**
  * One correction: set the chord at `index` (null for no chord), or put the detected one back;
- * or the same for the key segment at `index`.
+ * the same for the key segment at `index`; place the bars, halve or double the beat, or put the
+ * detected beats and bars back.
  */
 export type ChordEdit =
   | { readonly kind: 'set'; readonly index: number; readonly chord: Chord | null }
   | { readonly kind: 'reset'; readonly index: number }
   | { readonly kind: 'setKey'; readonly index: number; readonly key: KeyChoice }
-  | { readonly kind: 'resetKey'; readonly index: number };
+  | { readonly kind: 'resetKey'; readonly index: number }
+  | ({ readonly kind: 'setBars' } & BarChoice)
+  | { readonly kind: 'rescaleBeats'; readonly scale: 'half' | 'double' }
+  | { readonly kind: 'resetBars' };
 
 export type CorrectionAction = ChordEdit | { readonly kind: 'undo' };
 
@@ -51,14 +63,27 @@ export function applyKeyEdits(
 }
 
 /**
+ * The analysis with the bar edits applied in order: each one works on the beats and bars the
+ * edits before it left, and a reset puts the detected tempo, beats and bars back. Only those
+ * fields change here, so a reset is the detected analysis itself.
+ */
+export function applyBarEdits(detected: Analysis, edits: readonly ChordEdit[]): Analysis {
+  return edits.reduce<Analysis>((analysis, edit) => {
+    if (edit.kind === 'setBars') return correctBars(analysis, edit);
+    if (edit.kind === 'rescaleBeats') return rescaleBeats(analysis, edit.scale);
+    return edit.kind === 'resetBars' ? detected : analysis;
+  }, detected);
+}
+
+/**
  * The analysis as the listener corrected it: chords and keys edited, numerals and cadences
- * recomputed, tempo and beats as detected. With no edits it is the detected analysis itself.
+ * recomputed, beats and bars placed. With no edits it is the detected analysis itself.
  */
 export function correctedAnalysis(detected: Analysis, edits: readonly ChordEdit[]): Analysis {
   if (edits.length === 0) return detected;
   const keys = detected.keys && applyKeyEdits(detected.keys, edits);
   return reharmonize(
-    { ...detected, ...(keys && { keys }) },
+    { ...applyBarEdits(detected, edits), ...(keys && { keys }) },
     applyEdits(detected.chords ?? [], edits),
   );
 }

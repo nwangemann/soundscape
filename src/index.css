@@ -162,6 +162,21 @@ body {
   font-size: 0.9rem;
 }
 
+.results-meter {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px dashed #8b949e;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.results-meter:hover,
+.results-meter[aria-expanded='true'] {
+  color: #58a6ff;
+}
+
 .results-key[data-source='user'] .results-key-name {
   color: #3fb950;
 }

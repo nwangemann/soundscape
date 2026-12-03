@@ -16,6 +16,8 @@ interface ChordEditorProps {
   readonly flats: boolean;
   readonly onApply: (chord: Chord | null) => void;
   readonly onReset: () => void;
+  /** Start a bar at this chord; absent when there are no beats to place bars on. */
+  readonly onBarStart?: (() => void) | undefined;
   readonly onClose: () => void;
 }
 
@@ -23,10 +25,18 @@ const ROOTS = Array.from({ length: 12 }, (_, root) => root);
 
 /**
  * A small form under the timeline for the selected chord: pick a root and a quality and apply,
- * or put the detected chord back. Escape closes it. Give it a `key` per selected chord so its
+ * or put the detected chord back, or start a bar at this chord. Escape closes it. Give it a `key` per selected chord so its
  * fields start from that chord.
  */
-export function ChordEditor({ block, chord, flats, onApply, onReset, onClose }: ChordEditorProps) {
+export function ChordEditor({
+  block,
+  chord,
+  flats,
+  onApply,
+  onReset,
+  onBarStart,
+  onClose,
+}: ChordEditorProps) {
   const start = editorValue(chord);
   const [root, setRoot] = useState(start.root);
   const [quality, setQuality] = useState<EditorQuality>(start.quality);
@@ -95,6 +105,11 @@ export function ChordEditor({ block, chord, flats, onApply, onReset, onClose }: 
       >
         Reset to detected
       </button>
+      {onBarStart && (
+        <button type="button" onClick={onBarStart}>
+          A bar starts here
+        </button>
+      )}
       <button type="button" onClick={onClose}>
         Close
       </button>

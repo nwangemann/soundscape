@@ -22,7 +22,7 @@ test('the bundled sample is analysed from the app itself', async ({ page, contex
   await expect(header.getByRole('heading')).toHaveText(/GuitarSet rock comping/);
   await expect(header.getByRole('definition')).toHaveText([
     'Bb major uncertain: G minor (the relative minor, with the same notes) fits almost as well',
-    /^11[67] BPM$/,
+    /^11[67] BPM · [34] beats per bar/,
     /^\d+(?:\.\d)? s$/,
   ]);
 
@@ -56,4 +56,61 @@ test('the bundled sample is analysed from the app itself', async ({ page, contex
   // The sample came from the app's own origin; nothing else was fetched.
   expect(requests.some((url) => url.endsWith('/samples/guitarset-rock-bb.flac'))).toBe(true);
   expect(requests.filter((url) => !url.startsWith(origin) && !url.startsWith('blob:'))).toEqual([]);
+});
+
+/** The `left: …%` a timeline element is placed at, from its inline style. */
+const leftOf = (style: string | null) => /left:\s*([\d.]+)%/.exec(style ?? '')?.[1];
+
+// The listener fixes the bars: a meter from the header, a bar start from the chord editor, and
+// undo puts each back.
+test('the bars can be corrected on the sample', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  const header = page.getByRole('status', { name: 'Analysis results' });
+  const tempo = header.getByRole('definition').nth(1);
+  await expect(tempo).toHaveText(/^11[67] BPM · [34] beats per bar/, { timeout: 30_000 });
+  const detectedMeter = (await tempo.getByRole('button').textContent()) ?? '';
+
+  const barLines = page.locator('.timeline-bars .bar-line');
+  const detected = await barLines.count();
+  expect(detected).toBeGreaterThanOrEqual(8);
+
+  // Three beats per bar: more, shorter bars.
+  await tempo.getByRole('button', { name: /beats per bar/ }).click();
+  const editor = page.getByRole('form', { name: 'Edit meter' });
+  await editor.getByLabel('Beats per bar').selectOption('3');
+  await editor.getByRole('button', { name: 'Apply' }).click();
+  await expect(tempo).toContainText('3 beats per bar');
+  await expect(tempo).toContainText('bars set by you');
+  await expect(barLines).not.toHaveCount(detected);
+  const threes = await barLines.count();
+  expect(threes).toBeGreaterThan(detected);
+
+  // Half-time halves the tempo; undo restores it.
+  await editor.getByRole('button', { name: 'Half-time' }).click();
+  await expect(tempo).toHaveText(/^(58|59) BPM · 3 beats per bar/);
+  const timeline = page.getByRole('region', { name: 'Chord timeline' });
+  const undo = timeline.getByRole('button', { name: 'Undo last change' });
+  await undo.click();
+  await expect(barLines).toHaveCount(threes);
+  await undo.click();
+  await expect(barLines).toHaveCount(detected);
+  await expect(tempo.getByRole('button')).toHaveText(detectedMeter);
+  await expect(tempo).not.toContainText('set by you');
+
+  // "A bar starts here" on the third chord puts a bar line where that chord starts.
+  const blocks = timeline.getByRole('list', { name: 'Chords' }).getByRole('listitem');
+  const third = blocks.nth(2);
+  await third.getByRole('button').click();
+  const chordEditor = timeline.getByRole('form', { name: /^Edit chord at / });
+  await chordEditor.getByRole('button', { name: 'A bar starts here' }).click();
+  await expect(tempo).toContainText('bars set by you');
+  const at = leftOf(await third.getAttribute('style'));
+  expect(at).toBeDefined();
+  const lefts = (
+    await barLines.evaluateAll((lines) => lines.map((l) => l.getAttribute('style')))
+  ).map(leftOf);
+  expect(lefts).toContain(at);
+  await undo.click();
+  await expect(barLines).toHaveCount(detected);
 });

@@ -3,6 +3,7 @@ import type { KeyEstimate } from '@/core/analysis.ts';
 import type { Mode } from '@/core/mode.ts';
 import {
   formatDuration,
+  formatMeter,
   formatTempo,
   keySuggestionText,
   mainKey,
@@ -146,5 +147,12 @@ describe('key corrections in the header', () => {
     expect(keySuggestionText('C major', 'G major')).toBe(
       'Your corrected chords fit C major better than G major.',
     );
+  });
+});
+
+describe('formatMeter', () => {
+  it('names the beats in a bar', () => {
+    expect(formatMeter(4)).toBe('4 beats per bar');
+    expect(formatMeter(1)).toBe('1 beat per bar');
   });
 });

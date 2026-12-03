@@ -57,7 +57,7 @@ test('a picked clip is analysed and nothing but the app itself is fetched', asyn
   await expect(header.getByRole('term')).toHaveText(['Key', 'Tempo', 'Analysis time']);
   await expect(header.getByRole('definition')).toHaveText([
     /^G major/,
-    `${clip.piece.bpm} BPM`,
+    `${clip.piece.bpm} BPM · ${clip.piece.beatsPerBar ?? 4} beats per bar`,
     /^\d+(?:\.\d)? s$/,
   ]);
   expect(workers.some((url) => url.includes('analysis'))).toBe(true);
@@ -519,7 +519,7 @@ test('a MIDI file is analysed from its notes and plays them back', async ({ page
   await expect(header.getByRole('heading')).toHaveText(`${midi.piece.id}.mid`);
   await expect(header.getByRole('definition')).toHaveText([
     /^G major/,
-    `${midi.piece.bpm} BPM`,
+    `${midi.piece.bpm} BPM · ${midi.piece.beatsPerBar ?? 4} beats per bar`,
     /^\d+(?:\.\d)? s$/,
   ]);
 
@@ -565,7 +565,7 @@ test('a MusicXML score is analysed from its notes and plays them back', async ({
   await expect(header).toBeVisible({ timeout: 30_000 });
   await expect(header.getByRole('definition')).toHaveText([
     /^G major/,
-    `${score.piece.bpm} BPM`,
+    `${score.piece.bpm} BPM · ${score.piece.beatsPerBar ?? 4} beats per bar`,
     /^\d+(?:\.\d)? s$/,
   ]);
   const timeline = page.getByRole('region', { name: 'Chord timeline' });
