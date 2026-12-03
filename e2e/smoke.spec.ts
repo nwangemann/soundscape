@@ -243,9 +243,11 @@ test('the sample plays at half speed', async ({ page }) => {
   await expect(clock).toHaveText(/^0:00 \/ 0:3\d · 50%$/);
   expect(await media()).toMatchObject({ rate: 0.5, pitch: true });
 
-  // Two seconds of playing move the clock about one second.
+  // Two seconds of playing move the clock about one second. Measure from the clock's first
+  // movement: output can take a few hundred milliseconds to start after Play.
   await practice.getByRole('button', { name: 'Play' }).click();
   await expect(practice.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect.poll(async () => (await media()).time).toBeGreaterThan(0.05);
   const from = (await media()).time;
   await page.waitForTimeout(2_000);
   const advanced = (await media()).time - from;
@@ -291,6 +293,13 @@ const RECORD_STARTS = `
 
 type Start = [when: number, now: number, frequency: number];
 
+/**
+ * The engine clamps starts to the context time read at the top of its tick; the audio thread can
+ * move that clock on by a render quantum or two (2.7 ms each at 48 kHz) before `start()` runs.
+ * A start that little in the past plays at once, so it counts as on time.
+ */
+const SCHEDULE_SLACK = 0.012;
+
 const median = (values: readonly number[]) => {
   const sorted = values.toSorted((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN;
@@ -331,7 +340,7 @@ test('the sample plays a click on the beats', async ({ page }) => {
   const expected = (3.2 * bpm) / 60;
   expect(normal.length).toBeGreaterThanOrEqual(Math.floor(expected) - 1);
   expect(normal.length).toBeLessThanOrEqual(Math.ceil(expected) + 1);
-  for (const [when, now] of normal) expect(when).toBeGreaterThanOrEqual(now);
+  for (const [when, now] of normal) expect(when).toBeGreaterThanOrEqual(now - SCHEDULE_SLACK);
   expect(normal.some(([, , frequency]) => frequency === 1500)).toBe(true);
   const normalGap = median(gaps(normal));
   expect(normalGap).toBeCloseTo(60 / bpm, 1);
@@ -426,7 +435,7 @@ test('the sample plays a chord backing that follows corrections', async ({ page 
   const strike = await strikeAtChord();
   expect(strike.length).toBeGreaterThanOrEqual(4);
   expect(strike.length).toBeLessThanOrEqual(5);
-  for (const [when, now] of strike) expect(when).toBeGreaterThanOrEqual(now);
+  for (const [when, now] of strike) expect(when).toBeGreaterThanOrEqual(now - SCHEDULE_SLACK);
   const bass = Math.min(...strike.map(([, , hz]) => hz));
   expect(pitchClassOf(bass)).toBe(rootOf(name));
 
