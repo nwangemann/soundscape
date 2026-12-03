@@ -5,7 +5,7 @@
 
 ## Context
 
-The results page needs a chord timeline, and Roman numerals and cadences (M0.6) are built on it. The gate asks for at least 60% major/minor recall on real recordings. Trained chord models (deep networks, madmom's CRF) are either too heavy for the browser or excluded by their licence, so the detector is the classic pipeline the literature uses as a baseline.
+The results page needs a chord timeline, and Roman numerals and cadences are built on it. The gate asks for at least 60% major/minor recall on real recordings. Trained chord models (deep networks, madmom's CRF) are either too heavy for the browser or excluded by their licence, so the detector is the classic pipeline the literature uses as a baseline.
 
 ## Decision
 

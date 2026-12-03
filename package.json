@@ -1,7 +1,7 @@
 {
   "name": "soundscape",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -47,6 +47,19 @@
   },
   "description": "Drop in an audio file and get a readable music-theory breakdown: key, tempo, chords with Roman numerals, cadences. Analysis runs locally in the browser.",
   "license": "MIT",
+  "homepage": "https://nwangemann.github.io/soundscape/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nwangemann/soundscape.git"
+  },
+  "keywords": [
+    "music-theory",
+    "chord-recognition",
+    "key-detection",
+    "beat-tracking",
+    "web-audio",
+    "music-information-retrieval"
+  ],
   "engines": {
     "node": ">=24"
   },

@@ -1,6 +1,5 @@
 /**
- * Practice audio: a click track and a chord backing played with the recording (Phase 3 decisions
- * D4 and D5, ADR 0025).
+ * Practice audio: a click track and a chord backing played with the recording (ADR 0025).
  *
  * The `<audio>` element stays the player and the clock. The first time the click or the chords
  * are switched on (inside that click, so the browser lets the context start), the element is

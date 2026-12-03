@@ -5,7 +5,7 @@
 
 ## Context
 
-The form (verse, chorus, bridge, an A section coming back) is the next layer of analysis after the chords: the interface will draw it as a strip (P2.4c) and cadences can then be weighed by where a phrase ends. The evaluation already scores sections on three synthetic form pieces (verse–chorus, AABA, intro–verse–chorus–bridge) with boundary F at ±0.5 s and ±3 s and pairwise label F; the oracle scores 100%. GuitarSet has no form annotations, and the FMA labels are not written yet, so these three pieces are the only measure for now.
+The form (verse, chorus, bridge, an A section coming back) is the next layer of analysis after the chords: the interface will draw it as a strip and cadences can then be weighed by where a phrase ends. The evaluation already scores sections on three synthetic form pieces (verse–chorus, AABA, intro–verse–chorus–bridge) with boundary F at ±0.5 s and ±3 s and pairwise label F; the oracle scores 100%. GuitarSet has no form annotations, and the FMA labels are not written yet, so these three pieces are the only measure for now.
 
 All three pieces stay in one key and change chord once a bar. A section is a _sequence_ of chords, not a block of one sound, and neighbouring sections share most of their chords.
 

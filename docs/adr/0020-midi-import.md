@@ -22,4 +22,4 @@ On the synthetic set through MIDI: key exact 97.9% (close 99.8%), MajMin 99.9%, 
 
 The one key miss is the whole-step lift: its first section, an I–V–vi–IV loop in E major played twice, reads as C# minor, the relative minor with the same notes. The loop is genuinely ambiguous without the voicing and rhythm cues audio carries. The detected modulation into F# major then counts as a step from the wrong key.
 
-The synth playback is a sketch of the notes, not the file's instruments. A General MIDI sound set would sound better but means a large bundled asset; that is a later decision. MusicXML (P2.7b) can reuse `analyzeScore`, since it also yields notes and beats.
+The synth playback is a sketch of the notes, not the file's instruments. A General MIDI sound set would sound better but means a large bundled asset; that is a later decision. MusicXML import can reuse `analyzeScore`, since it also yields notes and beats.

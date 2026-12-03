@@ -1,17 +1,62 @@
 # soundscape
 
-The music theory of your recording. Drop in an audio file and get a readable breakdown: key and mode, tempo, a chord timeline with Roman numerals, cadences, and plain-language explanations of what the harmony is doing. MIDI and MusicXML files work too, analysed exactly from their notes. Print the chords as a chart, or download them as a MIDI file. Analysis runs in your browser; the file never leaves your device.
+[![check](https://github.com/nwangemann/soundscape/actions/workflows/check.yml/badge.svg)](https://github.com/nwangemann/soundscape/actions/workflows/check.yml)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-> Status: early development. The first milestone is an accuracy spike: measure key, chord and tempo detection against a test set with exact ground truth before building any product interface. The synthetic test set (`npm run testset`) and the evaluation harness (`npm run eval`) are in place; key detection (99% exact), tempo and beat tracking (tempo right on all 12 pieces), chord detection (98% major/minor recall), and Roman numerals and cadences on top of them work on it. The analysis also finds the form (where sections start and which ones repeat), with boundaries within a bar or two on the synthetic form pieces; a strip above the chord timeline shows the sections as labelled bands that seek to their start when clicked, and when the key changes another strip maps the keys over time, each change labelled by how it relates to the one before (dominant, relative minor…) and linked to its explanation. On real recordings (GuitarSet, solo guitar), chords reach 73% major/minor recall, the exact key 78% and tempo 79% (92–100% on steady duple grooves, about half on triplet-feel songs), and a 4-minute song analyses in under 2 s. That passes the go/no-go gate ([ADR 0011](docs/adr/0011-m0-gate-verdict.md)), provisionally until five full-band mixes are labelled by ear and scored. The first product milestone has started: drop an audio file on the page or pick one, and the app decodes and analyses it in a Web Worker on the device, with progress, plain-language errors for files it can't read, a results header with the key and mode (noting any change of key), the tempo and how long the analysis took, and a chord timeline under a player for the file: chord names with Roman numerals beneath, cadences flagged (including half cadences where a section ends on V; plagal and deceptive motions inside a repeating loop count only at a section end), a playhead that follows playback, and click-to-seek. A chord you hear differently can be corrected from a small editor (mouse or keyboard); the Roman numerals and cadences update at once, corrected chords are marked as yours, and changes can be undone or reset. The key can be corrected the same way, and the app offers a key when your chord corrections fit another one better. The app also finds the bars and the meter from where the harmony changes: bar lines cross the timeline, sections start on a bar, and the printed chart is laid out four bars to a line. Bars are only as good as the beats, so they are often wrong on real recordings (on GuitarSet about half the bar starts are right, nearly nine in ten where the beats are right); the header says when they are a guess, and you can set the beats per bar, halve or double the beat, or say "a bar starts here" on a chord, all undoable. A practice bar under the player plays and pauses, loops a section or a run of chords (snapped to the bars), slows the music to as little as half speed at its own pitch, and adds a click on the beats and a simple chord backing (the chords as you corrected them, struck on the beats) with a song-to-chords balance; in Chromium the click lands within a couple of milliseconds of the music at full and half speed. Under the timeline, a panel explains the harmony in plain words: the key, borrowed chords, secondary dominants, chromatic chords and cadences, each with what it does for a listener; clicking one jumps to its chord, and the explanations follow a correction. They come from rules and templates on the device, and say they are tentative where the key or a chord is uncertain. Behind each one, a "Why this works" card teaches the idea in a few sentences with an example progression to read and hear, and a button to hear it in the song. Beside the explanations, a circle of fifths shades the six chords of the key at the playhead, highlights the chord sounding and traces the recent chord changes; each chord the music plays jumps to its next time. Chords and the key are shaded by how sure the analysis is, with a plain-language warning where another chord or a related key fits almost as well (naming the key, such as "E minor, the relative minor"); on real recordings, chords marked uncertain are right about half the time and the clearest ones nearly nine times in ten. Under the chords, a melody lane (beta) shows the highest notes Spotify's Basic Pitch model hears, detected on the device after the chords appear; it needs graphics acceleration and works best on one instrument or a clear lead (on 180 solo guitar takes: note F 81.8%, top line 84.5%). No file to hand? "Try a sample" analyses a bundled 33-second recording of rock rhythm guitar (from GuitarSet, CC BY 4.0). Browser tests check that the page fetches nothing but its own files while it works, and run the whole path on that sample.
+**The music theory of your recording.** Drop in an audio file and get a readable breakdown: key and mode, tempo and meter, a chord timeline with Roman numerals, cadences, sections, and plain-language explanations of what the harmony is doing. Everything runs in your browser; the file never leaves your device.
+
+**[Try it live](https://nwangemann.github.io/soundscape/)** (press "Try a sample" if you have no file to hand).
+
+![soundscape showing the key, tempo, chord timeline and explanations for a guitar recording](docs/screenshot.png)
+
+## What it does
+
+- **Reads the harmony.** Key and mode (with key changes mapped over time), tempo, bars and meter, chords named with their Roman numerals, and authentic, plagal, deceptive and half cadences.
+- **Finds the form.** Sections are shown as labelled bands above the timeline, so a repeated verse or chorus reads as the same letter.
+- **Explains it.** A panel describes borrowed chords, secondary dominants, key changes and cadences in plain words. Each explanation opens a short "Why this works" lesson with an example to hear, and a circle of fifths follows the music as it plays.
+- **Shows its confidence.** Uncertain chords and keys are shaded and flagged in words, naming the rival reading ("G minor, the relative minor, fits almost as well").
+- **Lets you correct it.** Click a chord, the key or the meter to change it; numerals, cadences and explanations update at once, with undo.
+- **Helps you practise.** Loop a section or a run of chords, slow down to half speed at pitch, and add a click track or a simple chord backing in time with the recording.
+- **Reads scores too.** MIDI and MusicXML files are analysed exactly, from their notes.
+- **Exports.** Print a chord chart (or save it as PDF) and download the chords as a MIDI file.
+- **Sketches the melody (beta).** A lane under the chords shows the top line heard by Spotify's Basic Pitch model, run on the device.
+
+## Privacy
+
+The app uploads nothing and makes no API calls. Decoding, analysis and the melody model all run in the browser, in Web Workers. A browser test asserts that the page requests nothing but its own files while it works.
+
+## How well it works
+
+The detectors (key profiles, chroma, chord templates, beat tracking, section finding) are written in this repository, not taken from a library, and every change to them is measured. `npm run eval` scores them on two sets: a synthetic set rendered from known progressions, with exact ground truth, and GuitarSet, 180 real takes of solo acoustic guitar with expert annotations.
+
+| Measure                                  | Synthetic set | GuitarSet |
+| ---------------------------------------- | ------------- | --------- |
+| Key, exact                               | 99.5%         | 77.5%     |
+| Key, exact or closely related            | 99.7%         | 90.3%     |
+| Chords, major/minor recall               | 97.9%         | 72.8%     |
+| Roman numerals                           | 98.7%         | 63.2%     |
+| Tempo within 4%                          | 100%          | 79.4%     |
+| Downbeats (F-measure)                    | 93.8%         | 48.4%     |
+| Melody notes (F-measure, 180 solo takes) | 89.2%         | 81.8%     |
+
+A four-minute song analyses in under two seconds on a laptop.
+
+Known limits, stated plainly:
+
+- Real recordings are harder than synthetic ones. About a quarter of chord time on solo guitar is wrong, which is why the app shades uncertain chords and makes every chord correctable.
+- Bars depend on the beats. On real recordings about half the bar starts are right (nearly nine in ten where the beats are right); the app says when bars are a guess and lets you set them.
+- Triplet-feel songs are often read at one and a half times their tempo; jazz and funk chords score lower than rock and pop.
+- Dense full-band mixes have not been scored yet: five Creative Commons mixes are set up for evaluation and await hand labels.
+- The melody lane needs graphics acceleration (WebGL) and works best on one instrument or a clear lead.
+
+The reasoning and measurements behind each choice are in the [decision records](docs/adr/).
 
 ## Stack
 
-- React 19 for the interface; analysis in plain TypeScript, run in a Web Worker
-- Notes for the melody from Spotify's Basic Pitch model (TensorFlow.js on WebGL) in a second worker, loaded only after the chords are shown
+- React 19 for the interface; analysis in plain TypeScript (`src/core`), run in a Web Worker
+- Spotify's Basic Pitch model (TensorFlow.js on WebGL) in a second worker for the melody, loaded only after the chords are shown
 - Vite 8, TypeScript 7 (strict), oxlint, Prettier
-- Vitest for unit tests, Playwright for browser tests (upload, analysis, chord timeline, sections strip, bar lines and bar corrections, confidence shading, chord corrections, explanations and teaching cards, the circle of fifths, MIDI and MusicXML import, export, the melody worker and lane, the bundled sample, no network use)
-
-The analysis (key profiles, chroma, chord templates, beat tracking) is written in this repository, not taken from a library; see [docs/architecture.md](docs/architecture.md).
+- Vitest for unit tests, Playwright for end-to-end tests against the production build
 
 ## Run it
 
@@ -24,17 +69,16 @@ npm run dev
 
 Then open http://localhost:5173.
 
-## Check it
+## Test and evaluate
 
 ```bash
 npm run check      # types, lint, formatting, unit tests, docs
 npm run test:e2e   # production build in headless Chromium
 npm run testset    # render the synthetic test set to testset/
 npm run eval       # score the analysis on it
-npm run import:guitarset && npm run eval -- --set realset/guitarset   # real recordings; see docs/data-sources.md
-npm run import:fma -- --download && npm run eval -- --set realset/fma   # labelled full-band mixes
-npm run build && npm run eval:melody   # melody notes and line, in Chromium on the GPU
 ```
+
+The evaluations on real recordings (GuitarSet, the Free Music Archive mixes and the melody) need downloaded data; see [docs/data-sources.md](docs/data-sources.md).
 
 ## Docs
 
@@ -43,6 +87,7 @@ npm run build && npm run eval:melody   # melody notes and line, in Chromium on t
 - [Standards](docs/standards.md)
 - [Dependencies](docs/dependencies.md)
 - [Data sources](docs/data-sources.md)
+- [Changelog](CHANGELOG.md)
 - [How it was built with an AI agent](docs/ai-workflow.md)
 
 ## Licence

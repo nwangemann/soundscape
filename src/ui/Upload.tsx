@@ -2,12 +2,14 @@ import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { firstFile } from './files.ts';
 import { SAMPLE } from './sample.ts';
 
+const REPOSITORY_URL = 'https://github.com/nwangemann/soundscape';
+
 interface UploadProps {
-  /** Called with the first file the person drops or picks. */
+  /** Called with the first file the listener drops or picks. */
   readonly onFile: (file: File) => void;
   /** While true, new files are refused (an analysis is running). */
   readonly busy: boolean;
-  /** Called when the person asks to try the bundled sample recording. */
+  /** Called when the listener asks to try the bundled sample recording. */
   readonly onSample: () => void;
   /** Shown inside the drop area, under the prompt: progress, errors, the result. */
   readonly children?: ReactNode;
@@ -95,6 +97,14 @@ export function Upload({ onFile, busy, onSample, children }: UploadProps) {
         </small>
       </div>
       <div className="upload-status">{children}</div>
+      <footer className="site-footer">
+        <small>
+          Open source under the MIT licence ·{' '}
+          <a href={REPOSITORY_URL} target="_blank" rel="noreferrer">
+            Source on GitHub
+          </a>
+        </small>
+      </footer>
     </main>
   );
 }

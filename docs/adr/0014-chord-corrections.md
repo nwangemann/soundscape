@@ -5,7 +5,7 @@
 
 ## Context
 
-On real recordings about a quarter of chord time is wrong ([ADR 0011](0011-m0-gate-verdict.md)), and the timeline already shows which chords the detector was unsure of ([ADR 0013](0013-confidence-from-score-margins.md)). A listener who hears a different chord should be able to say so and see the Roman numerals and cadences follow, without the audio being analysed again.
+On real recordings about a quarter of chord time is wrong ([ADR 0011](0011-accuracy-gate-verdict.md)), and the timeline already shows which chords the detector was unsure of ([ADR 0013](0013-confidence-from-score-margins.md)). A listener who hears a different chord should be able to say so and see the Roman numerals and cadences follow, without the audio being analysed again.
 
 ## Decision
 

@@ -1,5 +1,5 @@
 /**
- * The arithmetic of the practice scheduler (Phase 3 decision D5): mapping the recording's clock
+ * The arithmetic of the practice scheduler (ADR 0025): mapping the recording's clock
  * (media time, seconds into the file) to the audio context's clock, and picking which beats fall
  * in a scheduling window. Pure TypeScript, unit-tested; `engine.ts` does the Web Audio part.
  */

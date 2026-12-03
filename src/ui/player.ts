@@ -1,10 +1,10 @@
 /**
- * The player's state as one small store (Phase 3 decision D6). The `<audio>` element stays the
+ * The player's state as one small store. The `<audio>` element stays the
  * player and the clock; this store follows it and is what the timeline and the practice bar read,
  * through `useSyncExternalStore`. Pure TypeScript apart from the element it is attached to, so it
  * is unit-tested against a fake element.
  *
- * With a loop set, playback wraps from the loop's end to its start by a media seek (D4: a seam of
+ * With a loop set, playback wraps from the loop's end to its start by a media seek (ADR 0025: a seam of
  * tens of milliseconds, accepted). A seek by the listener to outside the loop clears it.
  */
 import { keepsLoop, wrap, type Loop } from './loop.ts';

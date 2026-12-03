@@ -5,7 +5,7 @@
 
 ## Context
 
-Roman numerals and cadences can only be as good as the key and chords underneath them. On real recordings about a quarter of chord time and a fifth of key time are wrong ([ADR 0011](0011-m0-gate-verdict.md)). The app should show where the analysis is unsure, so a listener knows which chords to check by ear and, later, to correct. The measure has to come from the detectors in `src/core`. Adding it must not change any detection result. It also has to mean something: low-confidence results should be wrong more often than high-confidence ones.
+Roman numerals and cadences can only be as good as the key and chords underneath them. On real recordings about a quarter of chord time and a fifth of key time are wrong ([ADR 0011](0011-accuracy-gate-verdict.md)). The app should show where the analysis is unsure, so a listener knows which chords to check by ear and, later, to correct. The measure has to come from the detectors in `src/core`. Adding it must not change any detection result. It also has to mean something: low-confidence results should be wrong more often than high-confidence ones.
 
 ## Decision
 

@@ -4,7 +4,7 @@
 
 - `src/core`: pure TypeScript. Pitch maths, signal features, key, chord and beat detection, theory rules. No React and no DOM, so everything here runs and is unit-tested in Node, and the evaluation scripts call the same code the app does.
 - `src/worker`: decodes a file on the main thread and runs `src/core` on it in a Web Worker, so the interface stays responsive during analysis; a second worker detects notes for the melody with Basic Pitch. Described below.
-- `src/ui`: the interface. So far the upload screen, the results header, the chord timeline, chord corrections and the explanations panel, described below; the rest of the results page follows.
+- `src/ui`: the interface: the upload screen, the results header, the chord timeline with its section, key and melody lanes, corrections, the practice tools, the circle of fifths, the explanations panel and export, each described below.
 - `src/testset`: the synthetic test set. Progressions written as data, expanded to exact ground truth, arranged into notes and rendered by a small additive synth. Pure TypeScript like `src/core`, and only used by tests and scripts, never by the app.
 - `src/eval`: scoring. Metrics compare an analysis with the ground truth; analyzers are what gets scored; `melody.ts` scores detected notes and the melody line; `guitarset.ts` reads GuitarSet's JAMS annotations; `fma.ts` reads the hand labels for the Free Music Archive mixes. Used by tests and scripts only.
 - `scripts`: Node scripts. `render-testset.ts` writes the test set to audio; `import-guitarset.ts` converts GuitarSet's annotations to the same ground truth; `import-fma.ts` downloads the FMA mixes, converts them to WAV and turns their labels into ground truth; `eval.ts` scores an analyzer on either set; `eval-melody.ts` scores the melody in Chromium.
@@ -70,6 +70,7 @@ Notes for the melody come from Spotify's Basic Pitch model on TensorFlow.js ([AD
 - `src/ui/files.ts`: the rules behind the screen, pure TypeScript and unit-tested. `rejectFile` turns away empty files and files that are neither an audio MIME type nor a known audio, MIDI or MusicXML extension (browsers often leave the type of FLAC and Opus files empty) before anything is decoded, and explains that compressed MusicXML (`.mxl`) can't be read yet; `scoreFormat` tells MIDI and MusicXML files apart. `describeError` turns a failure into a sentence: a decode failure says the file may be damaged or in a format the browser can't decode, running out of memory suggests a shorter excerpt, an unreadable MIDI or MusicXML file says so with the reason, and a fault inside the analysis passes on its message. `stageLabel` names the step in progress.
 - "Try a sample" under the box fetches the bundled sample recording (`public/samples/guitarset-rock-bb.flac`, a 33 s GuitarSet take, CC BY 4.0) from the app's own origin and analyses it as if it had been dropped; its credit and licence sit under the button. `src/ui/sample.ts` holds its path, name and credit ([ADR 0016](adr/0016-bundled-sample.md)).
 - `src/App.tsx` shows the progress `analyzeFile()` reports as a bar and a line ("Detecting chords… 50%"), then the results header and the chord timeline.
+- A footer under the results links to the source repository; it is left out of print.
 
 ## Results header
 
@@ -259,7 +260,7 @@ Baseline on the synthetic set (constant analyzer, 21 pieces): key exact 19.1%, M
 
 Current core on it: key exact 77.5%, close 90.3% (58.2% and 88.1% before the chord-aware step); MajMin 72.8% (rock and singer-songwriter about 86%, bossa nova 68.7%, jazz 60.3%, funk 55.8%); root 77.6%; numerals 63.2%; cadence F 45.8% (46.1% before sections snapped to bars, 44.6% with the pair-only rules); tempo within 4% on 79.4% (62.2% before the metrical comb), with most remaining misses at three halves of the tempo on slow triplet-feel songs or at half tempo on fast jazz; beat F 62.5%; 1.7 s per 4-minute song. GuitarSet has no form annotations, so sections are not scored on it. Key, chords and speed meet the gate here. Tempo is right on steady duple grooves (bossa nova 100%, funk and rock 92%) and weak on triplet-feel songs (53%). [ADR 0007](adr/0007-first-real-recordings-guitarset.md) breaks the errors down.
 
-`npm run eval -- --set realset/fma` scores five full-band mixes from the Free Music Archive (indie rock, Americana, jazz-soul, funk, chiptune; 19 minutes). Their labels are written by ear in `labels/fma/<track>.json`: key changes and chord changes as start times with Harte chord labels, a BPM, and optionally tapped beats. Each key or chord lasts until the next one starts. Tracks without a key and chords yet are skipped; tempo is scored only with a BPM, and beats only with tapped beats. `labels/fma/tracks.json` lists each track's page, file and licence. The labels are still to be written, so there are no accuracy scores on this set yet. Analysis takes 1.6–1.8 s per 4 minutes of these mixes. [ADR 0011](adr/0011-m0-gate-verdict.md) records the gate verdict that follows from both sets.
+`npm run eval -- --set realset/fma` scores five full-band mixes from the Free Music Archive (indie rock, Americana, jazz-soul, funk, chiptune; 19 minutes). Their labels are written by ear in `labels/fma/<track>.json`: key changes and chord changes as start times with Harte chord labels, a BPM, and optionally tapped beats. Each key or chord lasts until the next one starts. Tracks without a key and chords yet are skipped; tempo is scored only with a BPM, and beats only with tapped beats. `labels/fma/tracks.json` lists each track's page, file and licence. The labels are still to be written, so there are no accuracy scores on this set yet. Analysis takes 1.6–1.8 s per 4 minutes of these mixes. [ADR 0011](adr/0011-accuracy-gate-verdict.md) records the gate verdict that follows from both sets.
 
 ## Melody evaluation
 
@@ -271,6 +272,10 @@ Current core on it: key exact 77.5%, close 90.3% (58.2% and 88.1% before the cho
 | GuitarSet solos (180, in its training) | 81.9%      | 83.7%        | 81.8%       | 84.5%         |
 
 Detection takes 3–5% of the audio's length on an Apple M1 Pro. The synthetic pieces have no tune, so their melody is the top chord voice. There the line scores below the raw top line on purpose: where only the bass is still sounding, the metric counts the bass as the top line, but the line does not drop down to it. The line's parameters were tuned on these same two sets, so the full-band mixes will be the first held-out check.
+
+## Deployment
+
+The app is a static site. `.github/workflows/pages.yml` runs the checks, builds it and publishes `dist/` to GitHub Pages on every push to `main`. Pages serves it from a sub-path (`/soundscape/`), so the workflow passes that path as `BASE_PATH`, which `vite.config.ts` uses as Vite's `base`; the sample recording and the melody model are fetched under `import.meta.env.BASE_URL`, so they follow it. Locally the base is `/`.
 
 ## Testing
 

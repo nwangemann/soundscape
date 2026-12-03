@@ -1,11 +1,11 @@
-# 11. M0 gate verdict: go, on solo-guitar evidence
+# 11. Accuracy gate verdict: go, on solo-guitar evidence
 
 - Status: accepted (provisional until the full-band mixes are scored)
 - Date: 2026-11-30
 
 ## Context
 
-The M0 accuracy spike ends at a go/no-go gate, judged on real recordings. The bars are:
+The project began with an accuracy spike: detection was built and measured before any interface. The spike ends at a go/no-go gate, judged on real recordings. The bars are:
 
 - key ≥ 70% exact and ≥ 85% close (right key, a fifth either way, or the relative key);
 - chords ≥ 60% major/minor recall;
@@ -18,7 +18,7 @@ Two real sets exist. GuitarSet's 180 accompaniment takes are solo acoustic guita
 
 ## Decision
 
-Go: build MVP 1 on the current audio pipeline. The verdict rests on GuitarSet and is provisional until the FMA mixes are labelled and scored.
+Go: build the app on the current audio pipeline. The verdict rests on GuitarSet and is provisional until the FMA mixes are labelled and scored.
 
 | Bar                      | Measured                                                                  | Result                       |
 | ------------------------ | ------------------------------------------------------------------------- | ---------------------------- |
@@ -32,9 +32,9 @@ Speed was measured in Node on an Apple M1 Pro, so a browser Web Worker has an or
 
 ## Consequences
 
-- MVP 1 (upload, results page, playback-synced chord timeline, confidence, click-to-correct) can start.
-- When the FMA labels exist, `npm run import:fma && npm run eval -- --set realset/fma` scores them, and this ADR is amended with the numbers. If a full-band mix misses the key or chord bar, the MVP still ships the audio path, labelled as a beta, and MIDI/MusicXML input moves up as the reliable path. That was the gate's pivot option.
-- The weakest areas carry into the MVP and should show in its confidence display:
+- The first version of the app (upload, results page, playback-synced chord timeline, confidence, click-to-correct) can start.
+- When the FMA labels exist, `npm run import:fma && npm run eval -- --set realset/fma` scores them, and this ADR is amended with the numbers. If a full-band mix misses the key or chord bar, the app still ships the audio path, labelled as a beta, and MIDI/MusicXML input moves up as the reliable path. That was the gate's pivot option.
+- The weakest areas carry into the app and should show in its confidence display:
   - triplet-feel tempo, read at 1.5 times the beat;
   - jazz and funk chords, at 56–60%;
   - diminished chords, read as dominant sevenths;

@@ -185,7 +185,7 @@ console.log(
   `Speed    ${analysisTotal.toFixed(2)} s for ${audioMinutes.toFixed(1)} min of audio → ${perFourMinutes.toFixed(2)} s per 4-minute song`,
 );
 console.log(
-  '\nGate (on real recordings, M0.7): key exact ≥ 70%, close ≥ 85% · MajMin ≥ 60% · tempo within 4% · < 20 s per 4-minute song',
+  '\nGate (on real recordings, ADR 0011): key exact ≥ 70%, close ≥ 85% · MajMin ≥ 60% · tempo within 4% · < 20 s per 4-minute song',
 );
 
 if (values.json) {
