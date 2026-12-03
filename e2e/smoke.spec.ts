@@ -33,7 +33,7 @@ test('the bundled sample is analysed from the app itself', async ({ page, contex
   expect(await chords.count()).toBeGreaterThanOrEqual(12);
 
   // The form: the progression is played twice, so two A sections; clicking the second seeks to it.
-  const sections = page.getByRole('list', { name: 'Sections' }).getByRole('button');
+  const sections = page.getByRole('list', { name: 'Sections' }).locator('button.section');
   await expect(sections).toHaveCount(2);
   await expect(sections.first()).toHaveAccessibleName(/^Section A, first time, 0:00 to /);
   const repeat = sections.nth(1);
@@ -143,4 +143,72 @@ test('Play on the practice bar plays the sample and moves the clock', async ({ p
   await page.keyboard.press('Space');
   await expect(practice.getByRole('button', { name: 'Pause' })).toBeVisible();
   await expect(page.locator('.chord').first()).toHaveAttribute('aria-pressed', 'true');
+});
+
+// Loops on the sample: a section loop wraps playback, Escape clears it, and a Shift+click on a
+// chord loops whole bars.
+test('the sample loops a section and a chord', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  await expect(page.getByRole('status', { name: 'Analysis results' })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  const practice = page.getByRole('group', { name: 'Practice' });
+  const status = practice.locator('.practice-loop');
+  const layer = page.locator('.timeline-loop');
+  const audio = page.locator('.timeline audio');
+  const currentTime = () =>
+    audio.evaluate((element: { currentTime: number }) => element.currentTime);
+
+  await page.getByRole('button', { name: 'Loop section A (2)' }).click();
+  await expect(status).toHaveText(/^Looping A \(2\), 0:1[5-7]–0:3\d$/);
+  await expect(layer).toBeVisible();
+  await expect(practice.getByRole('button', { name: 'Clear loop' })).toBeVisible();
+  const start = Number(await layer.getAttribute('data-start'));
+  const end = Number(await layer.getAttribute('data-end'));
+  expect(await currentTime()).toBeCloseTo(start, 1);
+
+  // Half a second before the end, play for 1.5 s: playback wraps and stays in the section.
+  await audio.evaluate((element: { currentTime: number }, to: number) => {
+    element.currentTime = to;
+  }, end - 0.5);
+  await practice.getByRole('button', { name: 'Play' }).click();
+  await page.waitForTimeout(1_500);
+  const now = await currentTime();
+  expect(now).toBeGreaterThanOrEqual(start - 0.05);
+  expect(now).toBeLessThan(end);
+  await expect(status).toHaveText(/^Looping A \(2\)/);
+
+  await page.keyboard.press('Escape');
+  await expect(status).toHaveText('');
+  await expect(layer).toHaveCount(0);
+  await practice.getByRole('button', { name: 'Pause' }).click();
+
+  // Shift+click a chord with none selected: a loop of that chord's bar, on the bar lines.
+  await page
+    .locator('.chord')
+    .nth(3)
+    .click({ modifiers: ['Shift'] });
+  await expect(status).toHaveText(/^Looping \S+, /);
+  await expect(page.locator('.chord[aria-pressed="true"]')).toHaveCount(0);
+  const box = await layer.boundingBox();
+  const bars: number[] = [];
+  for (const line of await page.locator('.timeline-bars .bar-line').all()) {
+    const lineBox = await line.boundingBox();
+    if (lineBox) bars.push(lineBox.x);
+  }
+  expect(box).not.toBeNull();
+  const nearBar = (x: number) => bars.some((left) => Math.abs(left - x) < 1.5);
+  expect(nearBar(box?.x ?? Number.NaN)).toBe(true);
+  expect(nearBar((box?.x ?? Number.NaN) + (box?.width ?? 0))).toBe(true);
+
+  // Shift+Enter from the keyboard: from the selected chord through the focused one.
+  await page.locator('.chord').nth(1).click();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Shift+Enter');
+  await expect(status).toHaveText(/^Looping \S+ to \S+, /);
+  await practice.getByRole('button', { name: 'Clear loop' }).click();
+  await expect(layer).toHaveCount(0);
 });

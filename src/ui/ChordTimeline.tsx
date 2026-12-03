@@ -12,6 +12,7 @@ import { isLowConfidence } from '@/core/confidence.ts';
 import { ChordEditor } from './ChordEditor.tsx';
 import { chordConfidenceText, UNSURE_CHORDS_HINT } from './confidence.ts';
 import { editSummary, type CorrectionAction } from './corrections.ts';
+import { loopOfChords, loopOfSection, sectionName } from './loop.ts';
 import { MELODY_NOTE, MelodyLane, type MelodyLaneState } from './MelodyLane.tsx';
 import { spaceTogglesPlay, type Player } from './player.ts';
 import { PracticeBar } from './PracticeBar.tsx';
@@ -84,8 +85,13 @@ const percent = (share: number) => `${(share * 100).toFixed(4)}%`;
  * corrected chords are drawn solid with a marker. The chord list is one tab stop: the arrow keys,
  * Home and End move between chords, Enter or Space selects one.
  *
+ * Shift+click on a chord (or Shift+Enter) loops from the selected chord through that one, or that
+ * chord alone when none is selected; the loop is snapped to the bars and shown as a tinted range
+ * across the track. Escape clears it when no editor is open.
+ *
  * Above the chords, a strip shows the sections of the form as labelled bands ("A", "B", "A"),
- * one colour per label so repeats match; clicking one seeks to its start. When the key changes,
+ * one colour per label so repeats match; clicking one seeks to its start, and a button beside it
+ * (shown on hover and focus) loops it. When the key changes,
  * a strip above that shows the keys over time, each change labelled by how it relates to the key
  * before ("dominant", "relative minor"); clicking a key shows its explanation.
  *
@@ -112,7 +118,7 @@ export function ChordTimeline({
   ref,
 }: ChordTimelineProps) {
   const scroller = useRef<HTMLDivElement>(null);
-  const { time, duration, playing } = usePlayer(player);
+  const { time, duration, playing, loop } = usePlayer(player);
   // Stable, so React attaches the element once rather than on every render.
   const attach = useCallback(
     (element: HTMLAudioElement | null) => (element ? player.attach(element) : undefined),
@@ -160,6 +166,23 @@ export function ChordTimeline({
   function seek(seconds: number) {
     player.seek(seconds);
   }
+
+  function loopChords(index: number) {
+    player.setLoop(loopOfChords(blocks, selected ?? index, index, analysis.downbeats));
+  }
+
+  // Escape clears the loop from anywhere on the page, unless an editor is open: the editors
+  // close on Escape themselves (and mark the event handled when focus is inside them).
+  useEffect(() => {
+    if (!loop) return;
+    const clear = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (selected !== undefined || document.querySelector('form.key-editor')) return;
+      player.setLoop(undefined);
+    };
+    document.addEventListener('keydown', clear);
+    return () => document.removeEventListener('keydown', clear);
+  }, [loop, player, selected]);
 
   useImperativeHandle(ref, () => ({
     show(start, chordIndex) {
@@ -277,6 +300,15 @@ export function ChordTimeline({
                           </span>
                         )}
                       </button>
+                      <button
+                        type="button"
+                        className="section-loop"
+                        aria-label={`Loop section ${sectionName(band)}`}
+                        title={`Loop section ${sectionName(band)}`}
+                        onClick={() => player.setLoop(loopOfSection(band, analysis.downbeats))}
+                      >
+                        <span aria-hidden="true">⟲</span>
+                      </button>
                     </li>
                   ))}
                 </ol>
@@ -318,12 +350,22 @@ export function ChordTimeline({
                         aria-pressed={index === selected}
                         tabIndex={index === Math.min(focused, blocks.length - 1) ? 0 : -1}
                         title={`${block.name}${block.numeral ? ` (${block.numeral})` : ''}${block.continues ? ' (held)' : ''} at ${formatClock(block.start)}${sureness ? ` · ${sureness}` : ''}`}
-                        onClick={() => {
+                        onClick={(event) => {
+                          setFocused(index);
+                          if (event.shiftKey) {
+                            loopChords(index);
+                            return;
+                          }
                           seek(block.start);
                           setSelected(index);
-                          setFocused(index);
                         }}
                         onKeyDown={(event) => {
+                          if (event.key === 'Enter' && event.shiftKey) {
+                            event.preventDefault();
+                            setFocused(index);
+                            loopChords(index);
+                            return;
+                          }
                           const next = focusMove(event.key, index, blocks.length);
                           if (next === undefined) return;
                           event.preventDefault();
@@ -358,6 +400,18 @@ export function ChordTimeline({
                   ))}
                 </div>
               )}
+              {loop && length > 0 && (
+                <div
+                  className="timeline-loop"
+                  aria-hidden="true"
+                  data-start={loop.start}
+                  data-end={loop.end}
+                  style={{
+                    left: percent(Math.min(loop.start / length, 1)),
+                    width: percent(Math.max(0, Math.min(loop.end, length) - loop.start) / length),
+                  }}
+                />
+              )}
               {melody && (
                 <MelodyLane
                   state={melody}
@@ -377,7 +431,8 @@ export function ChordTimeline({
           <div className="timeline-hint">
             <p>
               Click a chord to jump to it and change it
-              {sections.length > 0 ? ', or a section to jump to it' : ''}
+              {sections.length > 0 ? ', or a section to jump to it' : ''}; Shift+click a chord to
+              loop up to it
               {showKeys ? '; click a key to read about it' : ''}
               {melody?.kind === 'notes' && melody.line.length > 0
                 ? '; click the melody to jump there'

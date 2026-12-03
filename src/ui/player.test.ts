@@ -6,6 +6,7 @@ class FakeElement extends EventTarget implements PlayerElement {
   currentTime = 0;
   duration = Number.NaN;
   paused = true;
+  seeking = false;
   playbackRate = 1;
   refusePlay = false;
   async play() {
@@ -158,6 +159,95 @@ describe('createPlayer', () => {
     expect(player.getSnapshot().loop).toEqual({ start: 2, end: 4, label: 'A' });
     player.setLoop(undefined);
     expect(player.getSnapshot().loop).toBeUndefined();
+  });
+
+  describe('loop', () => {
+    const loop = { start: 2, end: 4, label: 'A' };
+
+    function playing() {
+      const s = setup();
+      s.element.currentTime = 2.5;
+      s.player.setLoop(loop);
+      s.player.toggle();
+      return s;
+    }
+
+    it('seeks to the start of a loop set while the playhead is outside it', () => {
+      const { player, element } = setup();
+      element.currentTime = 7;
+      element.fire('timeupdate');
+      player.setLoop(loop);
+      expect(element.currentTime).toBe(2);
+      expect(player.getSnapshot().time).toBe(2);
+    });
+
+    it('leaves the playhead alone when it is inside the loop', () => {
+      const { player, element } = setup();
+      element.currentTime = 3;
+      element.fire('timeupdate');
+      player.setLoop(loop);
+      expect(element.currentTime).toBe(3);
+    });
+
+    it('wraps to the start on the frame that reaches the end', () => {
+      const { player, element, frames } = playing();
+      element.currentTime = 3.9;
+      frames.run();
+      expect(element.currentTime).toBe(3.9);
+      element.currentTime = 3.995;
+      frames.run();
+      expect(element.currentTime).toBe(2);
+      expect(player.getSnapshot()).toMatchObject({ time: 2, loop });
+    });
+
+    it('wraps on timeupdate too, as frames stop in a hidden tab', () => {
+      const { element } = playing();
+      element.currentTime = 4.2;
+      element.fire('timeupdate');
+      expect(element.currentTime).toBe(2);
+    });
+
+    it('does not wrap while a seek is under way', () => {
+      const { element, frames } = playing();
+      element.seeking = true;
+      element.currentTime = 9;
+      frames.run();
+      expect(element.currentTime).toBe(9);
+    });
+
+    it('plays the loop again when the recording ends inside it', () => {
+      const { player, element } = playing();
+      element.currentTime = 4;
+      element.paused = true;
+      element.fire('ended');
+      expect(element.currentTime).toBe(2);
+      expect(element.paused).toBe(false);
+      expect(player.getSnapshot().playing).toBe(true);
+    });
+
+    it('is kept by a seek inside it and cleared by one outside', () => {
+      const { player } = playing();
+      player.seek(3);
+      expect(player.getSnapshot().loop).toEqual(loop);
+      player.seek(8);
+      expect(player.getSnapshot()).toMatchObject({ time: 8, loop: undefined });
+    });
+
+    it('is cleared by a seek outside it from the native controls', () => {
+      const { player, element } = playing();
+      element.seeking = true;
+      element.currentTime = 0.5;
+      element.fire('seeking');
+      expect(player.getSnapshot()).toMatchObject({ time: 0.5, loop: undefined });
+    });
+
+    it('stops looping when cleared', () => {
+      const { player, element } = playing();
+      player.setLoop(undefined);
+      element.currentTime = 4.5;
+      element.fire('timeupdate');
+      expect(element.currentTime).toBe(4.5);
+    });
   });
 
   it('replaces the snapshot only when a value changes', () => {

@@ -3,14 +3,11 @@
  * player and the clock; this store follows it and is what the timeline and the practice bar read,
  * through `useSyncExternalStore`. Pure TypeScript apart from the element it is attached to, so it
  * is unit-tested against a fake element.
+ *
+ * With a loop set, playback wraps from the loop's end to its start by a media seek (D4: a seam of
+ * tens of milliseconds, accepted). A seek by the listener to outside the loop clears it.
  */
-
-/** A stretch of the recording to repeat. Only stored for now; looping itself comes later. */
-export interface PlayerLoop {
-  readonly start: number;
-  readonly end: number;
-  readonly label?: string | undefined;
-}
+import { keepsLoop, wrap, type Loop } from './loop.ts';
 
 export interface PlayerSnapshot {
   /** Seconds into the recording. */
@@ -20,7 +17,7 @@ export interface PlayerSnapshot {
   readonly playing: boolean;
   /** Playback rate, 1 at normal speed. */
   readonly rate: number;
-  readonly loop: PlayerLoop | undefined;
+  readonly loop: Loop | undefined;
 }
 
 /** The few parts of an `HTMLMediaElement` the store uses. */
@@ -28,6 +25,7 @@ export interface PlayerElement extends EventTarget {
   currentTime: number;
   readonly duration: number;
   readonly paused: boolean;
+  readonly seeking: boolean;
   playbackRate: number;
   play(): Promise<void>;
   pause(): void;
@@ -42,7 +40,8 @@ export interface Player {
   /** Play when paused, pause when playing. */
   toggle(): void;
   setRate(rate: number): void;
-  setLoop(loop: PlayerLoop | undefined): void;
+  /** Repeat `loop` (seeking to its start when the playhead is outside it), or stop looping. */
+  setLoop(loop: Loop | undefined): void;
 }
 
 export interface PlayerOptions {
@@ -54,6 +53,7 @@ const EVENTS = [
   'loadedmetadata',
   'durationchange',
   'timeupdate',
+  'seeking',
   'seeked',
   'play',
   'pause',
@@ -91,11 +91,26 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     for (const listener of listeners) listener();
   }
 
+  /** Move the playhead without judging whether the listener left the loop. */
+  function moveTo(seconds: number) {
+    if (element) element.currentTime = seconds;
+    update({ time: seconds });
+  }
+
+  /** Read the clock, wrapping to the loop's start once playback reaches its end. */
+  function followTime(target: PlayerElement) {
+    // Mid-seek the clock reads the target already; the seek's own events decide about the loop.
+    const to = target.seeking ? undefined : wrap(target.currentTime, snapshot.loop);
+    if (to === undefined) update({ time: target.currentTime });
+    else moveTo(to);
+  }
+
   // timeupdate fires only a few times a second; follow the audio clock every frame while playing.
+  // timeupdate still wraps the loop in a hidden tab, where frames stop.
   function startTicking() {
     if (frame !== undefined) return;
     const tick = () => {
-      if (element) update({ time: element.currentTime });
+      if (element) followTime(element);
       frame = requestFrame(tick);
     };
     frame = requestFrame(tick);
@@ -114,15 +129,31 @@ export function createPlayer(options: PlayerOptions = {}): Player {
         update({ duration: finite(target.duration) });
         return;
       case 'timeupdate':
+        followTime(target);
+        return;
+      case 'seeking':
       case 'seeked':
+        // A seek from the native controls to outside the loop ends it (ours stay inside).
+        if (snapshot.loop && !keepsLoop(target.currentTime, snapshot.loop)) {
+          update({ loop: undefined });
+        }
         update({ time: target.currentTime });
         return;
       case 'play':
         update({ playing: true });
         startTicking();
         return;
-      case 'pause':
       case 'ended':
+        // A loop that runs to the end of the recording can reach it before a frame wraps it.
+        if (snapshot.loop) {
+          moveTo(snapshot.loop.start);
+          target.play().catch(() => undefined);
+          return;
+        }
+        update({ playing: false, time: target.currentTime });
+        stopTicking();
+        return;
+      case 'pause':
         update({ playing: false, time: target.currentTime });
         stopTicking();
         return;
@@ -159,8 +190,8 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     },
     getSnapshot: () => snapshot,
     seek(seconds) {
-      if (element) element.currentTime = seconds;
-      update({ time: seconds });
+      if (snapshot.loop && !keepsLoop(seconds, snapshot.loop)) update({ loop: undefined });
+      moveTo(seconds);
     },
     toggle() {
       if (!element) return;
@@ -177,6 +208,9 @@ export function createPlayer(options: PlayerOptions = {}): Player {
     },
     setLoop(loop) {
       update({ loop });
+      if (loop && (!keepsLoop(snapshot.time, loop) || wrap(snapshot.time, loop) !== undefined)) {
+        moveTo(loop.start);
+      }
     },
   };
 }
