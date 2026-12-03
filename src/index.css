@@ -792,7 +792,8 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.practice-speed {
+.practice-speed,
+.practice-click {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -800,7 +801,8 @@ body {
   font-size: 0.85rem;
 }
 
-.practice-speed input {
+.practice-speed input,
+.practice-click input {
   width: 8rem;
   accent-color: #79c0ff;
 }
@@ -809,6 +811,11 @@ body {
   min-width: 2.8rem;
   color: #e6edf3;
   font-variant-numeric: tabular-nums;
+}
+
+.practice-click button[aria-pressed='true'] {
+  border-color: #79c0ff;
+  color: #79c0ff;
 }
 
 .practice-bar button:disabled {

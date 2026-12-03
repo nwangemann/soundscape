@@ -16,6 +16,7 @@ import { loopOfChords, loopOfSection, sectionName } from './loop.ts';
 import { MELODY_NOTE, MelodyLane, type MelodyLaneState } from './MelodyLane.tsx';
 import { spaceTogglesPlay, type Player } from './player.ts';
 import { PracticeBar } from './PracticeBar.tsx';
+import type { PracticeAudio } from './practice/engine.ts';
 import {
   barLines,
   blockIndexAt,
@@ -44,6 +45,8 @@ interface ChordTimelineProps {
   readonly audioUrl: string;
   /** The player's state; the timeline attaches the `<audio>` element to it. */
   readonly player: Player;
+  /** The click track; the `<audio>` element is attached to it too. */
+  readonly practice: PracticeAudio;
   /** The analysis with the listener's corrections applied. */
   readonly analysis: Analysis;
   /** The chords as detected, before any correction. */
@@ -107,6 +110,7 @@ const percent = (share: number) => `${(share * 100).toFixed(4)}%`;
 export function ChordTimeline({
   audioUrl,
   player,
+  practice,
   analysis,
   detected,
   edits,
@@ -121,8 +125,21 @@ export function ChordTimeline({
   const { time, duration, playing, loop } = usePlayer(player);
   // Stable, so React attaches the element once rather than on every render.
   const attach = useCallback(
-    (element: HTMLAudioElement | null) => (element ? player.attach(element) : undefined),
-    [player],
+    (element: HTMLAudioElement | null) => {
+      if (!element) return undefined;
+      const detachPlayer = player.attach(element);
+      const detachPractice = practice.attach(element);
+      return () => {
+        detachPractice();
+        detachPlayer();
+      };
+    },
+    [player, practice],
+  );
+  // The click follows the bars as corrected.
+  useEffect(
+    () => practice.setBeats(analysis.beats ?? [], analysis.downbeats),
+    [practice, analysis.beats, analysis.downbeats],
   );
   const [selected, setSelected] = useState<number>();
   const [focused, setFocused] = useState(0);
@@ -231,7 +248,12 @@ export function ChordTimeline({
       }}
     >
       <audio ref={attach} src={audioUrl} controls preload="metadata" aria-label="Playback" />
-      <PracticeBar player={player} length={length} />
+      <PracticeBar
+        player={player}
+        practice={practice}
+        length={length}
+        hasBeats={(analysis.beats?.length ?? 0) > 0}
+      />
       {blocks.length === 0 ? (
         <p className="timeline-empty">No chords were found in this recording.</p>
       ) : (

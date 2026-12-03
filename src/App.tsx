@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Analysis } from '@/core/analysis.ts';
 import { explain, type ExplanationSpan } from '@/core/explain.ts';
 import { correctedAnalysis, correctionsReducer } from '@/ui/corrections.ts';
@@ -6,6 +6,7 @@ import { describeError, rejectFile, scoreFormat, stageLabel } from '@/ui/files.t
 import { SAMPLE, sampleUrl } from '@/ui/sample.ts';
 import { ChordTimeline, type ChordTimelineHandle } from '@/ui/ChordTimeline.tsx';
 import { createPlayer } from '@/ui/player.ts';
+import { createPracticeAudio } from '@/ui/practice/engine.ts';
 import { ExplanationPanel } from '@/ui/ExplanationPanel.tsx';
 import { ChordChart } from '@/ui/ChordChart.tsx';
 import { ExportActions } from '@/ui/ExportActions.tsx';
@@ -155,7 +156,8 @@ function melodyLane(melody: MelodyState | undefined): MelodyLaneState | undefine
  * chords here, on the main thread, without analysing the audio again. Showing an explanation
  * seeks the timeline to its chord and highlights the chords it is about; a key on the timeline's
  * key strip shows its explanation the same way. It also creates the player store
- * (`createPlayer`) that the timeline and the practice bar share.
+ * (`createPlayer`) that the timeline and the practice bar share, and the click track
+ * (`createPracticeAudio`), whose audio context it closes when it goes.
  */
 function Results({ name, audioUrl, analysis, seconds, melody }: ResultsProps) {
   const lane = useMemo(() => melodyLane(melody), [melody]);
@@ -164,6 +166,8 @@ function Results({ name, audioUrl, analysis, seconds, melody }: ResultsProps) {
   const explanations = useMemo(() => explain(corrected), [corrected]);
   const timeline = useRef<ChordTimelineHandle>(null);
   const [player] = useState(() => createPlayer());
+  const [practice] = useState(() => createPracticeAudio(player));
+  useEffect(() => () => practice.dispose(), [practice]);
   const [shown, setShown] = useState<{ id: string; span: ExplanationSpan }>();
   function show(id: string, span: ExplanationSpan) {
     setShown({ id, span });
@@ -180,6 +184,7 @@ function Results({ name, audioUrl, analysis, seconds, melody }: ResultsProps) {
       <ChordTimeline
         audioUrl={audioUrl}
         player={player}
+        practice={practice}
         analysis={corrected}
         detected={analysis.chords ?? []}
         edits={edits.length}

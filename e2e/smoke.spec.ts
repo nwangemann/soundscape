@@ -278,3 +278,91 @@ test('the sample plays at half speed', async ({ page }) => {
   await expect(clock).toHaveText(/^\d:\d\d \/ 0:3\d$/);
   expect((await media()).rate).toBe(1);
 });
+
+/** Records every oscillator start as `[when, context.currentTime at the call, frequency]`. */
+const RECORD_STARTS = `
+  window.__starts = [];
+  const start = OscillatorNode.prototype.start;
+  OscillatorNode.prototype.start = function (when = 0) {
+    window.__starts.push([when, this.context.currentTime, this.frequency.value]);
+    return start.call(this, when);
+  };
+`;
+
+type Start = [when: number, now: number, frequency: number];
+
+const median = (values: readonly number[]) => {
+  const sorted = values.toSorted((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN;
+};
+
+/** Seconds between consecutive scheduled starts. */
+const gaps = (list: readonly Start[]) =>
+  list.slice(1).map(([when], index) => when - (list[index]?.[0] ?? 0));
+
+// The click track on the sample: one click per beat, scheduled ahead and never in the past,
+// spaced twice as far apart at half speed, and still clicking after a loop wraps.
+test('the sample plays a click on the beats', async ({ page }) => {
+  await page.addInitScript(RECORD_STARTS);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  const results = page.getByRole('status', { name: 'Analysis results' });
+  await expect(results).toBeVisible({ timeout: 30_000 });
+  const bpm = Number(/(\d+) BPM/.exec((await results.textContent()) ?? '')?.[1]);
+  expect(bpm).toBeGreaterThan(60);
+
+  const practice = page.getByRole('group', { name: 'Practice' });
+  const toggle = practice.getByRole('button', { name: 'Click', exact: true });
+  const play = practice.getByRole('button', { name: 'Play' });
+  const pause = practice.getByRole('button', { name: 'Pause' });
+  const starts = () => page.evaluate('window.__starts') as Promise<Start[]>;
+  const clear = () => page.evaluate('window.__starts.length = 0');
+
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+  // Three seconds of playing: about as many clicks as beats, each scheduled at or after the call.
+  await play.click();
+  await page.waitForTimeout(3_000);
+  await pause.click();
+  const normal = await starts();
+  // The scheduler looks 0.2 s ahead, so a few more beats than the three seconds hold are due.
+  const expected = (3.2 * bpm) / 60;
+  expect(normal.length).toBeGreaterThanOrEqual(Math.floor(expected) - 1);
+  expect(normal.length).toBeLessThanOrEqual(Math.ceil(expected) + 1);
+  for (const [when, now] of normal) expect(when).toBeGreaterThanOrEqual(now);
+  expect(normal.some(([, , frequency]) => frequency === 1500)).toBe(true);
+  const normalGap = median(gaps(normal));
+  expect(normalGap).toBeCloseTo(60 / bpm, 1);
+
+  // Half speed: twice the gap.
+  await clear();
+  await practice.getByRole('slider', { name: 'Speed' }).fill('50');
+  await play.click();
+  await page.waitForTimeout(3_000);
+  await pause.click();
+  const ratio = median(gaps(await starts())) / normalGap;
+  expect(ratio).toBeGreaterThanOrEqual(1.9);
+  expect(ratio).toBeLessThanOrEqual(2.1);
+  await practice.getByRole('button', { name: '100%' }).click();
+
+  // A one-bar loop: clicks go on past one loop length.
+  await page
+    .locator('.chord')
+    .nth(3)
+    .click({ modifiers: ['Shift'] });
+  const layer = page.locator('.timeline-loop');
+  const length =
+    Number(await layer.getAttribute('data-end')) - Number(await layer.getAttribute('data-start'));
+  await clear();
+  await play.click();
+  await page.waitForTimeout((length + 1.5) * 1000);
+  await pause.click();
+  const looped = await starts();
+  const first = looped[0]?.[0] ?? Number.NaN;
+  expect(looped.some(([when]) => when > first + length + 0.2)).toBe(true);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+});
