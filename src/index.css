@@ -997,6 +997,130 @@ p.explanation-title {
   cursor: default;
 }
 
+/* The circle of fifths beside the explanations from 900 px up, stacked below that. */
+.results-study {
+  display: grid;
+  gap: 1.5rem;
+  align-items: start;
+  width: min(60rem, calc(100vw - 2rem));
+}
+
+.results-study .explanations {
+  width: auto;
+}
+
+@media (min-width: 900px) {
+  .results-study {
+    grid-template-columns: 22rem minmax(0, 1fr);
+  }
+}
+
+.circle {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  width: 100%;
+}
+
+.circle h3 {
+  justify-self: start;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.circle-face {
+  position: relative;
+  width: 100%;
+  max-width: 22rem;
+  aspect-ratio: 1;
+}
+
+.circle-face svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.circle-ring {
+  fill: none;
+  stroke: #161b22;
+}
+
+.circle-diatonic {
+  fill: #1f6feb;
+  fill-opacity: 0.28;
+}
+
+.circle-path {
+  stroke: #d2a8ff;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+.circle-slots {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.circle-slot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+.circle-slot button,
+.circle-unused {
+  display: grid;
+  place-items: center;
+  min-width: 2.6rem;
+  min-height: 1.9rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.circle-slot[data-ring='inner'] button,
+.circle-slot[data-ring='inner'] .circle-unused {
+  min-width: 2.3rem;
+  font-size: 0.8rem;
+}
+
+.circle-slot button {
+  border: 1px solid #30363d;
+  background: #21262d;
+  color: #e6edf3;
+  cursor: pointer;
+}
+
+.circle-slot button:hover {
+  border-color: #58a6ff;
+}
+
+.circle-slot button:focus-visible {
+  outline: 2px solid #58a6ff;
+  outline-offset: 2px;
+}
+
+.circle-slot button[aria-current] {
+  border-color: #d2a8ff;
+  background: #d2a8ff;
+  color: #0d1117;
+  font-weight: 600;
+}
+
+.circle-unused {
+  color: #6e7681;
+}
+
+.circle-caption {
+  margin: 0;
+  color: #8b949e;
+  font-size: 0.85rem;
+  text-align: left;
+}
+
 /* The chord chart is for print only. */
 .chord-chart {
   display: none;

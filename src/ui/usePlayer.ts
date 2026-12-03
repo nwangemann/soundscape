@@ -11,3 +11,11 @@ export function usePlayer(player: Player): PlayerSnapshot {
 export function usePracticeAudio(practice: PracticeAudio): PracticeAudioSnapshot {
   return useSyncExternalStore(practice.subscribe, practice.getSnapshot);
 }
+
+/**
+ * One value picked from the player's state, re-rendering only when that value changes. `select`
+ * must return a primitive (or a stable object), as `useSyncExternalStore` compares with `Object.is`.
+ */
+export function usePlayerSelect<T>(player: Player, select: (snapshot: PlayerSnapshot) => T): T {
+  return useSyncExternalStore(player.subscribe, () => select(player.getSnapshot()));
+}

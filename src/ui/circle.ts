@@ -2,9 +2,10 @@
 // and the path the music took through the circle. Pure, so it is unit-tested in Node.
 import type { Analysis, ChordEstimate } from '@/core/analysis.ts';
 import { CHORD_INTERVALS, type Chord } from '@/core/chord.ts';
+import { keyLabel } from '@/core/explain.ts';
 import { MODES, type Mode } from '@/core/mode.ts';
-import { chordName } from '@/core/spelling.ts';
-import { blockIndexAt, flatsAt } from './timeline.ts';
+import { chordName, noteName } from '@/core/spelling.ts';
+import { blockIndexAt, flatsAt, formatClock } from './timeline.ts';
 
 /** Major chords sit on the outer ring, minor ones on the inner ring, under their relative major. */
 export type Ring = 'outer' | 'inner';
@@ -88,10 +89,15 @@ const MODE_DEGREE: Readonly<Record<Mode, number>> = Object.fromEntries(
   MODES.map((mode, i) => [mode, [0, 2, 4, 5, 7, 9, 11][i] ?? 0]),
 ) as Record<Mode, number>;
 
+/** The key segment at `time`, or the last one after the keys end. */
+function keyAt(analysis: Analysis, time: number) {
+  const keys = analysis.keys;
+  return keys?.find((k) => k.start <= time && time < k.end) ?? keys?.at(-1);
+}
+
 /** The circle index of the key at `time`: its parent major's place on the outer ring. */
 function keyIndexAt(analysis: Analysis, time: number): number | undefined {
-  const keys = analysis.keys;
-  const key = keys?.find((k) => k.start <= time && time < k.end) ?? keys?.at(-1);
+  const key = keyAt(analysis, time);
   return key && fifthsIndex(key.tonic - MODE_DEGREE[key.mode]);
 }
 
@@ -156,4 +162,40 @@ export function circleLayout(analysis: Analysis, time: number): CircleLayout {
 /** The time to seek to for `slot`: its first start after `time`, else its first start (wraps). */
 export function nextStart(slot: CircleSlot, time: number): number | undefined {
   return slot.starts.find((start) => start > time) ?? slot.starts[0];
+}
+
+/**
+ * Which moment of the chords `time` falls in, as one number, so a view can re-render only when it
+ * changes: the index of the chord sounding, or -1 - n when no chord sounds and n chords have
+ * started (before the first, in a gap, after the last).
+ */
+export function circleMoment(chords: readonly ChordEstimate[], time: number): number {
+  const index = blockIndexAt(chords, time);
+  if (index >= 0) return index;
+  return -1 - chords.filter((c) => c.start <= time).length;
+}
+
+/** A time inside `moment` (see `circleMoment`), to lay the circle out at. */
+export function momentTime(chords: readonly ChordEstimate[], moment: number): number {
+  if (moment >= 0) return chords[moment]?.start ?? 0;
+  const started = -1 - moment;
+  return started === 0 ? 0 : (chords[started - 1]?.end ?? 0);
+}
+
+/** A slot's full name, as a button reads it: "G major, 6 times, next at 0:42". */
+export function slotLabel(slot: CircleSlot, time: number, flats: boolean): string {
+  const name = `${noteName(slot.root, flats)} ${slot.ring === 'outer' ? 'major' : 'minor'}`;
+  if (!slot.used) return name;
+  const count = slot.starts.length;
+  const times = count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`;
+  const next = nextStart(slot, time);
+  return `${name}, ${times}${next === undefined ? '' : `, next at ${formatClock(next)}`}`;
+}
+
+/** The sentence under the circle: the key at `time` and what the shading and lines mean. */
+export function circleCaption(analysis: Analysis, time: number): string {
+  const key = keyAt(analysis, time);
+  const lines = 'Lines trace the last chord changes, fading with age.';
+  if (!key) return `Chords played are buttons that jump to their next time. ${lines}`;
+  return `In ${keyLabel(key.tonic, key.mode)}: its six main chords are shaded. Chords played are buttons that jump to their next time. ${lines}`;
 }

@@ -462,3 +462,39 @@ test('the sample plays a chord backing that follows corrections', async ({ page 
   await toggle.click();
   await expect(practice).toHaveAttribute('data-song-gain', '1');
 });
+
+// The circle of fifths: the chord sounding is marked, a played chord seeks to its next time, and
+// a correction to a chord not played yet turns its place into a button.
+test('the circle of fifths follows the sample and seeks', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  const circle = page.getByRole('region', { name: 'Circle of fifths' });
+  await expect(circle).toBeVisible({ timeout: 30_000 });
+  await expect(circle.getByText(/^In Bb major: its six main chords are shaded\./)).toBeVisible();
+
+  const current = circle.locator('button[aria-current]');
+  await expect(current).toHaveText('Bb');
+  await expect(current).toHaveAccessibleName(/^Bb major, (twice|\d+ times), next at /);
+
+  // F (the dominant) is played: clicking it seeks to an F on the timeline.
+  const f = circle.getByRole('button', { name: /^F major, / });
+  await f.click();
+  await expect(f).toHaveAttribute('aria-current', 'true');
+  const sounding = page.locator('.chord[aria-current]');
+  await expect(sounding.locator('.chord-name')).toHaveText('F');
+  const seconds = await page
+    .locator('audio')
+    .evaluate((a: { currentTime: number }) => a.currentTime);
+  const clock = `${Math.floor(seconds / 60)}:${String(Math.floor(seconds) % 60).padStart(2, '0')}`;
+  await expect(sounding).toHaveAttribute('title', new RegExp(`^F .* at ${clock}`));
+
+  // C major is not played: a plain label until the first chord is corrected to C.
+  await expect(circle.getByRole('button', { name: /^C major/ })).toHaveCount(0);
+  await expect(circle.getByText('C major, not played')).toBeAttached();
+  const timeline = page.getByRole('region', { name: 'Chord timeline' });
+  await timeline.getByRole('list', { name: 'Chords' }).getByRole('button').first().click();
+  const editor = timeline.getByRole('form', { name: /^Edit chord at / });
+  await editor.getByLabel('Root').selectOption({ label: 'C' });
+  await editor.getByRole('button', { name: 'Apply' }).click();
+  await expect(circle.getByRole('button', { name: /^C major, once, next at / })).toBeVisible();
+});

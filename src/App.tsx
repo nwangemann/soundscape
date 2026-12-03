@@ -7,6 +7,7 @@ import { SAMPLE, sampleUrl } from '@/ui/sample.ts';
 import { ChordTimeline, type ChordTimelineHandle } from '@/ui/ChordTimeline.tsx';
 import { createPlayer } from '@/ui/player.ts';
 import { createPracticeAudio } from '@/ui/practice/engine.ts';
+import { CircleOfFifths } from '@/ui/CircleOfFifths.tsx';
 import { ExplanationPanel } from '@/ui/ExplanationPanel.tsx';
 import { ChordChart } from '@/ui/ChordChart.tsx';
 import { ExportActions } from '@/ui/ExportActions.tsx';
@@ -195,7 +196,10 @@ function Results({ name, audioUrl, analysis, seconds, melody }: ResultsProps) {
         melody={lane}
         ref={timeline}
       />
-      <ExplanationPanel explanations={explanations} shown={shown} onShow={show} />
+      <div className="results-study">
+        <CircleOfFifths analysis={corrected} player={player} />
+        <ExplanationPanel explanations={explanations} shown={shown} onShow={show} />
+      </div>
       <ChordChart fileName={name} analysis={corrected} />
     </>
   );

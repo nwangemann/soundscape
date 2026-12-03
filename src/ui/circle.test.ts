@@ -4,12 +4,16 @@ import type { ChordQuality } from '@/core/chord.ts';
 import type { Mode } from '@/core/mode.ts';
 import {
   PATH_LENGTH,
+  circleCaption,
   circleIndex,
   circleLayout,
+  circleMoment,
+  momentTime,
   nextStart,
   position,
   ringOf,
   slotIndexOf,
+  slotLabel,
 } from './circle.ts';
 
 const chord = (start: number, end: number, root: number, quality: ChordQuality): ChordEstimate => ({
@@ -186,5 +190,44 @@ describe('nextStart', () => {
     const unused = circleLayout({}, 0).slots[5];
     if (!unused) throw new Error('no slot');
     expect(nextStart(unused, 0)).toBeUndefined();
+  });
+});
+
+describe('circleMoment and momentTime', () => {
+  const chords = [chord(1, 2, 0, 'maj'), chord(2, 3, 7, 'maj'), chord(4, 5, 9, 'min')];
+
+  it('names the sounding chord, or how many chords have started when none sounds', () => {
+    expect([0, 1, 2.5, 3.5, 4, 6].map((t) => circleMoment(chords, t))).toEqual([
+      -1, 0, 1, -3, 2, -4,
+    ]);
+  });
+
+  it('gives a time inside each moment', () => {
+    for (const t of [0, 1, 2.5, 3.5, 4, 6]) {
+      const moment = circleMoment(chords, t);
+      expect(circleMoment(chords, momentTime(chords, moment))).toBe(moment);
+    }
+  });
+});
+
+describe('slotLabel and circleCaption', () => {
+  const analysis: Analysis = {
+    keys: [key(0, 10, 10, 'major')],
+    chords: [chord(0, 1, 10, 'maj'), chord(1, 2, 7, 'min'), chord(2, 3, 10, 'maj')],
+  };
+  const { slots } = circleLayout(analysis, 0);
+
+  it('reads the chord, how often it is played and when next', () => {
+    const bFlat = slots[10];
+    const gMinor = slots.find((s) => s.ring === 'inner' && s.root === 7);
+    if (!bFlat || !gMinor) throw new Error('no slot');
+    expect(slotLabel(bFlat, 0.5, true)).toBe('Bb major, twice, next at 0:02');
+    expect(slotLabel(gMinor, 0, true)).toBe('G minor, once, next at 0:01');
+    expect(slotLabel(slots[0] ?? bFlat, 0, true)).toBe('C major');
+  });
+
+  it('names the key in the caption, or leaves the shading out without one', () => {
+    expect(circleCaption(analysis, 0)).toMatch(/^In Bb major: its six main chords are shaded\./);
+    expect(circleCaption({}, 0)).not.toMatch(/shaded/);
   });
 });
