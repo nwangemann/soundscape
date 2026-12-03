@@ -114,3 +114,33 @@ test('the bars can be corrected on the sample', async ({ page }) => {
   await undo.click();
   await expect(barLines).toHaveCount(detected);
 });
+
+// The practice bar's Play button is the real-gesture path the practice tools build on.
+test('Play on the practice bar plays the sample and moves the clock', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  await expect(page.getByRole('status', { name: 'Analysis results' })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  const practice = page.getByRole('group', { name: 'Practice' });
+  const clock = practice.locator('.practice-clock');
+  await expect(clock).toHaveText(/^0:00 \/ 0:3\d$/);
+  await practice.getByRole('button', { name: 'Play' }).click();
+  await expect(practice.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(clock).toHaveText(/^0:0[2-9] \/ 0:3\d$/, { timeout: 5_000 });
+
+  // Pause from the button, then Space on the track (not a button) plays again.
+  await practice.getByRole('button', { name: 'Pause' }).click();
+  await expect(practice.getByRole('button', { name: 'Play' })).toBeVisible();
+  const audio = page.locator('.timeline audio');
+  expect(await audio.evaluate((element: { paused: boolean }) => element.paused)).toBe(true);
+  await page.getByRole('region', { name: 'Chord timeline' }).focus();
+  await page.keyboard.press('Space');
+  await expect(practice.getByRole('button', { name: 'Pause' })).toBeVisible();
+  // Space on a chord button selects the chord and leaves playback alone.
+  await page.locator('.chord').first().focus();
+  await page.keyboard.press('Space');
+  await expect(practice.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(page.locator('.chord').first()).toHaveAttribute('aria-pressed', 'true');
+});

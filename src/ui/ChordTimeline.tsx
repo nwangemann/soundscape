@@ -1,10 +1,20 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
 import type { Analysis, ChordEstimate } from '@/core/analysis.ts';
 import { isLowConfidence } from '@/core/confidence.ts';
 import { ChordEditor } from './ChordEditor.tsx';
 import { chordConfidenceText, UNSURE_CHORDS_HINT } from './confidence.ts';
 import { editSummary, type CorrectionAction } from './corrections.ts';
 import { MELODY_NOTE, MelodyLane, type MelodyLaneState } from './MelodyLane.tsx';
+import { spaceTogglesPlay, type Player } from './player.ts';
+import { PracticeBar } from './PracticeBar.tsx';
 import {
   barLines,
   blockIndexAt,
@@ -18,6 +28,7 @@ import {
   sectionBands,
   timelineLength,
 } from './timeline.ts';
+import { usePlayer } from './usePlayer.ts';
 
 /** Timeline scale: wide enough for a chord name in a one-beat block at most tempos. */
 const PIXELS_PER_SECOND = 48;
@@ -30,6 +41,8 @@ const SEEK_SLACK = 0.005;
 interface ChordTimelineProps {
   /** Local object URL of the analysed file; the audio is played from it and never uploaded. */
   readonly audioUrl: string;
+  /** The player's state; the timeline attaches the `<audio>` element to it. */
+  readonly player: Player;
   /** The analysis with the listener's corrections applied. */
   readonly analysis: Analysis;
   /** The chords as detected, before any correction. */
@@ -78,11 +91,16 @@ const percent = (share: number) => `${(share * 100).toFixed(4)}%`;
  *
  * Under the chords, for audio, a melody lane shows the detected melody line (see `MelodyLane`).
  *
+ * The `<audio>` element is attached to `player`, the store the playhead and the practice bar
+ * under the player read. Space anywhere on the timeline toggles play, except where a button or
+ * form field uses Space itself.
+ *
  * An explanation can ask it (through `ref`) to seek to a chord, and passes the range it is about
  * as `highlight`: those chords get an outline until another explanation is shown.
  */
 export function ChordTimeline({
   audioUrl,
+  player,
   analysis,
   detected,
   edits,
@@ -93,11 +111,13 @@ export function ChordTimeline({
   melody,
   ref,
 }: ChordTimelineProps) {
-  const audio = useRef<HTMLAudioElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState<number>();
-  const [playing, setPlaying] = useState(false);
+  const { time, duration, playing } = usePlayer(player);
+  // Stable, so React attaches the element once rather than on every render.
+  const attach = useCallback(
+    (element: HTMLAudioElement | null) => (element ? player.attach(element) : undefined),
+    [player],
+  );
   const [selected, setSelected] = useState<number>();
   const [focused, setFocused] = useState(0);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
@@ -127,17 +147,6 @@ export function ChordTimeline({
   const currentKey = blockIndexAt(keys, time + SEEK_SLACK);
   const anyUnsure = blocks.some((block) => block.level === 'low');
 
-  // timeupdate fires only a few times a second; follow the audio clock every frame while playing.
-  useEffect(() => {
-    if (!playing) return;
-    let frame = requestAnimationFrame(function tick() {
-      const element = audio.current;
-      if (element) setTime(element.currentTime);
-      frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [playing]);
-
   // Keep the playhead in view while playing; leave the scroll alone when paused.
   useEffect(() => {
     const view = scroller.current;
@@ -149,9 +158,7 @@ export function ChordTimeline({
   }, [playing, time, length]);
 
   function seek(seconds: number) {
-    const element = audio.current;
-    if (element) element.currentTime = seconds;
-    setTime(seconds);
+    player.seek(seconds);
   }
 
   useImperativeHandle(ref, () => ({
@@ -186,21 +193,22 @@ export function ChordTimeline({
       : '';
 
   return (
-    <section className="timeline" aria-label="Chord timeline">
-      <audio
-        ref={audio}
-        src={audioUrl}
-        controls
-        preload="metadata"
-        aria-label="Playback"
-        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-        onDurationChange={(event) => setDuration(event.currentTarget.duration)}
-        onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
-        onSeeked={(event) => setTime(event.currentTarget.currentTime)}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
-      />
+    <section
+      className="timeline"
+      aria-label="Chord timeline"
+      // Focusable by click (not by Tab), so Space works after clicking the track.
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key !== ' ' || event.repeat || event.defaultPrevented) return;
+        if (!(event.target instanceof HTMLElement) || !spaceTogglesPlay(event.target.tagName)) {
+          return;
+        }
+        event.preventDefault();
+        player.toggle();
+      }}
+    >
+      <audio ref={attach} src={audioUrl} controls preload="metadata" aria-label="Playback" />
+      <PracticeBar player={player} length={length} />
       {blocks.length === 0 ? (
         <p className="timeline-empty">No chords were found in this recording.</p>
       ) : (
@@ -368,8 +376,8 @@ export function ChordTimeline({
           </div>
           <div className="timeline-hint">
             <p>
-              {formatClock(time)} / {formatClock(length)} · Click a chord to jump to it and change
-              it{sections.length > 0 ? ', or a section to jump to it' : ''}
+              Click a chord to jump to it and change it
+              {sections.length > 0 ? ', or a section to jump to it' : ''}
               {showKeys ? '; click a key to read about it' : ''}
               {melody?.kind === 'notes' && melody.line.length > 0
                 ? '; click the melody to jump there'

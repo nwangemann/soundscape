@@ -48,7 +48,7 @@ test('the sample gets a melody lane under its chords, and a click on it seeks', 
   if (!box) throw new Error('The melody lane has no box');
   // Six seconds into the 32 s timeline; the note there is named in the caption.
   await page.mouse.click(box.x + (box.width * 6) / 32, box.y + box.height / 2);
-  await expect(page.locator('.timeline-hint p')).toContainText(/^0:0[56] \/ 0:3[23]/);
+  await expect(page.locator('.practice-clock')).toContainText(/^0:0[56] \/ 0:3[23]/);
   await expect(lane.locator('[data-current]')).toHaveCount(1);
   await expect(status).toHaveText(/^[A-G][#b]?\d$/);
 });

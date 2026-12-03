@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Practice bar: under the player, a Play/Pause button and the clock (moved from the line under the timeline). Space on the timeline plays and pauses, except on buttons and form fields. The player's state now lives in one small store that the timeline and the practice tools to come share.
 - Bar corrections ([ADR 0024](docs/adr/0024-downbeats-and-meter.md#corrections)): the header shows the meter beside the tempo ("117 BPM · 4 beats per bar"); clicking it opens an editor to set 2, 3, 4 or 6 beats per bar, or to halve or double the beat (the tempo follows). "A bar starts here" in the chord editor starts a bar at that chord. Bar lines and the printed chart follow, Undo covers each change, and the header says when the detected bars are a guess and how to set them.
 - Bars on screen and on paper: thin bar lines at the detected downbeats cross the chord timeline and the melody lane (dashed when the bars are a guess), and the printed chord chart reads bar by bar, four bars to a line, with "%" for a bar held on the chord before.
 - Sections snap to bars ([ADR 0024](docs/adr/0024-downbeats-and-meter.md)): a section boundary now moves to the nearest bar line within half a bar. Boundary F at ±0.5 s rises from 41.3% to 52.4% on the synthetic form pieces (95.2% at ±3 s, unchanged); cadence F 67.2% synthetic (unchanged), 45.8% GuitarSet (46.1%).

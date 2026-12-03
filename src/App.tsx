@@ -5,6 +5,7 @@ import { correctedAnalysis, correctionsReducer } from '@/ui/corrections.ts';
 import { describeError, rejectFile, scoreFormat, stageLabel } from '@/ui/files.ts';
 import { SAMPLE, sampleUrl } from '@/ui/sample.ts';
 import { ChordTimeline, type ChordTimelineHandle } from '@/ui/ChordTimeline.tsx';
+import { createPlayer } from '@/ui/player.ts';
 import { ExplanationPanel } from '@/ui/ExplanationPanel.tsx';
 import { ChordChart } from '@/ui/ChordChart.tsx';
 import { ExportActions } from '@/ui/ExportActions.tsx';
@@ -153,7 +154,8 @@ function melodyLane(melody: MelodyState | undefined): MelodyLaneState | undefine
  * starts with none; numerals, cadences and the explanations are recomputed from the corrected
  * chords here, on the main thread, without analysing the audio again. Showing an explanation
  * seeks the timeline to its chord and highlights the chords it is about; a key on the timeline's
- * key strip shows its explanation the same way.
+ * key strip shows its explanation the same way. It also creates the player store
+ * (`createPlayer`) that the timeline and the practice bar share.
  */
 function Results({ name, audioUrl, analysis, seconds, melody }: ResultsProps) {
   const lane = useMemo(() => melodyLane(melody), [melody]);
@@ -161,6 +163,7 @@ function Results({ name, audioUrl, analysis, seconds, melody }: ResultsProps) {
   const corrected = useMemo(() => correctedAnalysis(analysis, edits), [analysis, edits]);
   const explanations = useMemo(() => explain(corrected), [corrected]);
   const timeline = useRef<ChordTimelineHandle>(null);
+  const [player] = useState(() => createPlayer());
   const [shown, setShown] = useState<{ id: string; span: ExplanationSpan }>();
   function show(id: string, span: ExplanationSpan) {
     setShown({ id, span });
@@ -176,6 +179,7 @@ function Results({ name, audioUrl, analysis, seconds, melody }: ResultsProps) {
       <ExportActions fileName={name} analysis={corrected} />
       <ChordTimeline
         audioUrl={audioUrl}
+        player={player}
         analysis={corrected}
         detected={analysis.chords ?? []}
         edits={edits.length}

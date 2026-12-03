@@ -698,7 +698,8 @@ body {
 
 .chord-editor select,
 .chord-editor button,
-.timeline-hint button {
+.timeline-hint button,
+.practice-bar button {
   padding: 0.3rem 0.6rem;
   border: 1px solid #30363d;
   border-radius: 6px;
@@ -727,6 +728,30 @@ body {
 
 .timeline-hint p {
   margin: 0;
+}
+
+/* Focusable only so Space can toggle play after a click on the track; Tab never lands here. */
+.timeline:focus {
+  outline: none;
+}
+
+.practice-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+}
+
+.practice-bar .practice-play {
+  min-width: 5rem;
+}
+
+.practice-clock {
+  margin: 0;
+  color: #8b949e;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .chord[data-linked] {
