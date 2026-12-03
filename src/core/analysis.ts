@@ -13,7 +13,7 @@ import { estimateTempo, tempoFromBeats, trackBeats } from './beat.ts';
 import { refineKeysWithChords, trackKeys } from './key.ts';
 import { onsetEnvelope } from './onset.ts';
 import { noteChromagram, type Score } from './notes.ts';
-import { findSections } from './sections.ts';
+import { findSections, snapToDownbeats } from './sections.ts';
 import type { Mode } from './mode.ts';
 
 /** A stretch of audio in one key. A single global key is one segment covering the whole file. */
@@ -170,7 +170,11 @@ function analyzeChroma(
   report('keys');
   const numerals = labelNumerals(chords, keys);
   report('harmony');
-  const sections = findSections(chroma, beats);
+  const found = findSections(chroma, beats);
+  // Section boundaries move to the nearest bar line within half a bar.
+  const sections = bars
+    ? snapToDownbeats(found, bars.downbeats, medianGap(bars.downbeats) / 2)
+    : found;
   // Cadences read phrase position from the sections.
   const cadences = findCadences(numerals, phraseEndsOf(sections));
   report('sections');
@@ -187,4 +191,12 @@ function analyzeChroma(
       barConfidence: bars.confidence,
     }),
   };
+}
+
+/** The median gap between successive times; 0 with fewer than two. */
+function medianGap(times: readonly number[]): number {
+  const gaps = times.slice(1).map((t, i) => t - (times[i] ?? t));
+  if (gaps.length === 0) return 0;
+  const sorted = gaps.toSorted((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
 }

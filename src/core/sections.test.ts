@@ -6,6 +6,7 @@ import {
   pickBoundaries,
   recurrence,
   smoothDiagonals,
+  snapToDownbeats,
   structureFeatures,
 } from './sections';
 
@@ -167,5 +168,44 @@ describe('findSections', () => {
 
   it('returns nothing for an empty chromagram', () => {
     expect(findSections({ frames: [], hop: HOP, offset: 0 }, [])).toEqual([]);
+  });
+});
+
+const section = (start: number, end: number, label: string) => ({ start, end, label });
+
+describe('snapToDownbeats', () => {
+  const bars = [0, 2, 4, 6, 8, 10];
+
+  it('moves inner boundaries to the nearest downbeat within the limit', () => {
+    const sections = [section(0, 3.8, 'A'), section(3.8, 10, 'B')];
+    expect(snapToDownbeats(sections, bars, 1)).toEqual([section(0, 4, 'A'), section(4, 10, 'B')]);
+  });
+
+  it('leaves a boundary with no downbeat close enough', () => {
+    const sections = [section(0, 5, 'A'), section(5, 10, 'B')];
+    expect(snapToDownbeats(sections, bars, 0.5)).toEqual(sections);
+  });
+
+  it('keeps the outer edges where they are', () => {
+    const sections = [section(0.3, 4.2, 'A'), section(4.2, 10.4, 'B')];
+    expect(snapToDownbeats(sections, bars, 1)).toEqual([
+      section(0.3, 4, 'A'),
+      section(4, 10.4, 'B'),
+    ]);
+  });
+
+  it('drops sections left empty and merges equal neighbours', () => {
+    const sections = [section(0, 3.9, 'A'), section(3.9, 4.3, 'B'), section(4.3, 10, 'A')];
+    expect(snapToDownbeats(sections, bars, 1)).toEqual([section(0, 10, 'A')]);
+  });
+
+  it('keeps a section and its repeat apart', () => {
+    const sections = [section(0, 4.2, 'A'), section(4.2, 10, 'A')];
+    expect(snapToDownbeats(sections, bars, 1)).toEqual([section(0, 4, 'A'), section(4, 10, 'A')]);
+  });
+
+  it('returns the sections unchanged without downbeats', () => {
+    const sections = [section(0, 3.8, 'A'), section(3.8, 10, 'B')];
+    expect(snapToDownbeats(sections, [], 1)).toEqual(sections);
   });
 });

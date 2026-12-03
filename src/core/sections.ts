@@ -355,3 +355,46 @@ export function findSections(
     label: labelOf(labels[k] ?? 0),
   }));
 }
+
+/**
+ * Move each inner section boundary to the nearest downbeat when that is at most `maxShift`
+ * seconds away (the caller passes half a bar). The start of the first section and the end of
+ * the last stay put. Sections left empty are dropped, and the two sections either side of a
+ * dropped one merge when they share a label (a section followed by its own repeat stays two).
+ */
+export function snapToDownbeats(
+  sections: readonly SectionEstimate[],
+  downbeats: readonly number[],
+  maxShift: number,
+): SectionEstimate[] {
+  if (sections.length < 2 || downbeats.length === 0) return [...sections];
+  const nearest = (time: number) => {
+    let best = time;
+    let gap = maxShift;
+    for (const d of downbeats) {
+      const distance = Math.abs(d - time);
+      if (distance <= gap) {
+        gap = distance;
+        best = d;
+      }
+    }
+    return best;
+  };
+  const cuts = sections.map((s, k) => (k === 0 ? s.start : nearest(s.start)));
+  const out: SectionEstimate[] = [];
+  let dropped = false;
+  sections.forEach((section, k) => {
+    const start = Math.max(cuts[k] ?? section.start, out.at(-1)?.end ?? -Infinity);
+    const end = k === sections.length - 1 ? section.end : (cuts[k + 1] ?? section.end);
+    if (end <= start) {
+      dropped = true;
+      return;
+    }
+    const last = out.at(-1);
+    // A repeat stays a repeat; only neighbours brought together by a dropped section merge.
+    if (dropped && last && last.label === section.label) out[out.length - 1] = { ...last, end };
+    else out.push({ ...section, start, end });
+    dropped = false;
+  });
+  return out;
+}

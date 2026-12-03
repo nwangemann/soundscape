@@ -73,3 +73,17 @@ On GuitarSet, beat F is 62.5%: unaccompanied guitar, and many takes read at thre
 - **A pickup longer than a bar**, or one whose chord carries on into the first bar, can shift the phase.
 - **Changing meters** get one `beatsPerBar` and one phase for the whole piece (from audio; score files keep each bar).
 - **Phase follows the beats**: a beat tracker locked off the beat (the A minor waltz) or at the wrong tempo puts every bar line off, whatever the harmony says.
+
+## Using the bars: sections
+
+Section boundaries now move to the nearest downbeat when it is at most half a median bar away (`snapToDownbeats` in `sections.ts`, called in `analyzeChroma` before the phrase ends are read for cadences). A section left empty by the move is dropped, and the sections either side of it merge when they share a label; a section followed by its own repeat stays two sections. The rule set beforehand was to keep the snap only if boundary F at ±0.5 s rose on the synthetic set and cadence F fell by no more than 0.5 points on either set.
+
+|                             | Before | After |
+| --------------------------- | ------ | ----- |
+| Synthetic boundary F ±0.5 s | 41.3%  | 52.4% |
+| Synthetic boundary F ±3 s   | 95.2%  | 95.2% |
+| Synthetic pairwise label F  | 91.8%  | 92.9% |
+| Synthetic cadence F         | 67.2%  | 67.2% |
+| GuitarSet cadence F         | 46.1%  | 45.8% |
+
+It passes, so it stays: boundaries that were a beat or two late now land on the bar. A first version merged every pair of same-label neighbours, which joined a section to its own repeat and scored 60.0% at ±0.5 s only by removing boundaries; it was corrected before release. Nothing else in either evaluation moved. Without bars (no tempo), sections are as before.
