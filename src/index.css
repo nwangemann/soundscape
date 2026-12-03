@@ -793,7 +793,8 @@ body {
 }
 
 .practice-speed,
-.practice-click {
+.practice-click,
+.practice-chords {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -802,7 +803,8 @@ body {
 }
 
 .practice-speed input,
-.practice-click input {
+.practice-click input,
+.practice-chords input {
   width: 8rem;
   accent-color: #79c0ff;
 }
@@ -813,7 +815,8 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.practice-click button[aria-pressed='true'] {
+.practice-click button[aria-pressed='true'],
+.practice-chords button[aria-pressed='true'] {
   border-color: #79c0ff;
   color: #79c0ff;
 }

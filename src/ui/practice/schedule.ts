@@ -86,3 +86,50 @@ export const STRETCH_LAG_SECONDS = 0.07;
  */
 export const stretchLag = (rate: number) =>
   rate > 0 && rate < 1 ? STRETCH_LAG_SECONDS * (1 / rate - 1) : 0;
+
+/** A note to play: media times, MIDI pitch, velocity 0–1. */
+export interface ScheduledNote {
+  readonly start: number;
+  readonly end: number;
+  readonly pitch: number;
+  readonly velocity: number;
+}
+
+export interface NoteWindow {
+  /** In order of start. */
+  readonly notes: readonly ScheduledNote[];
+  readonly loop?: Loop | undefined;
+  /** Media time, inclusive. */
+  readonly from: number;
+  /** Media time, exclusive. */
+  readonly to: number;
+}
+
+/**
+ * The notes that start between `from` and `to`. With a loop, nothing starting at or past its end,
+ * and a note held over the end is cut there (the wrap re-syncs and strikes again).
+ */
+export function notesDue({ notes, loop, from, to }: NoteWindow): ScheduledNote[] {
+  const end = loop ? Math.min(to, loop.end) : to;
+  const starts = notes.map((note) => note.start);
+  return notes
+    .slice(lowerBound(starts, from), lowerBound(starts, end))
+    .map((note) => (loop && note.end > loop.end ? { ...note, end: loop.end } : note));
+}
+
+/** Gains of the song and the chord backing. */
+export interface MixGains {
+  readonly song: number;
+  readonly chords: number;
+}
+
+/**
+ * The song and chord gains for a "Song ↔ Chords" balance of 0–100: both full at 50, the chords
+ * alone at 100, the song alone at 0. With the backing off the song plays at full gain whatever the
+ * balance.
+ */
+export function mixGains(balance: number, chordsOn: boolean): MixGains {
+  if (!chordsOn) return { song: 1, chords: 0 };
+  const b = Math.min(100, Math.max(0, balance)) / 100;
+  return { song: Math.min(1, 2 * (1 - b)), chords: Math.min(1, 2 * b) };
+}

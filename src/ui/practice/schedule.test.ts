@@ -4,6 +4,8 @@ import {
   contextTime,
   due,
   mediaTime,
+  mixGains,
+  notesDue,
   STRETCH_LAG_SECONDS,
   stretchLag,
 } from './schedule.ts';
@@ -68,5 +70,41 @@ describe('stretchLag', () => {
   it('grows as playback slows', () => {
     expect(stretchLag(0.5)).toBeCloseTo(STRETCH_LAG_SECONDS);
     expect(stretchLag(0.75)).toBeCloseTo(STRETCH_LAG_SECONDS / 3);
+  });
+});
+
+describe('notesDue', () => {
+  const NOTES = [
+    { start: 0, end: 0.5, pitch: 43, velocity: 0.8 },
+    { start: 0.5, end: 1.5, pitch: 55, velocity: 0.7 },
+    { start: 1.5, end: 2, pitch: 59, velocity: 0.7 },
+  ];
+
+  it('keeps the notes starting in the window', () => {
+    expect(notesDue({ notes: NOTES, from: 0.2, to: 1.5 }).map((n) => n.pitch)).toEqual([55]);
+  });
+
+  it('cuts a note held over the loop end and drops those after it', () => {
+    const loop = { start: 0, end: 1, label: 'A' };
+    expect(notesDue({ notes: NOTES, loop, from: 0, to: 2 })).toEqual([
+      NOTES[0],
+      { ...NOTES[1], end: 1 },
+    ]);
+  });
+});
+
+describe('mixGains', () => {
+  it('plays both at full gain in the middle', () => {
+    expect(mixGains(50, true)).toEqual({ song: 1, chords: 1 });
+  });
+
+  it('plays the chords alone at 100 and the song alone at 0', () => {
+    expect(mixGains(100, true)).toEqual({ song: 0, chords: 1 });
+    expect(mixGains(0, true)).toEqual({ song: 1, chords: 0 });
+    expect(mixGains(75, true).song).toBeCloseTo(0.5);
+  });
+
+  it('leaves the song at full gain with the backing off', () => {
+    expect(mixGains(100, false)).toEqual({ song: 1, chords: 0 });
   });
 });

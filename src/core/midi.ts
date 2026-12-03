@@ -3,7 +3,7 @@
 import * as tonejsMidi from '@tonejs/midi';
 import type { ChordEstimate } from './analysis.ts';
 import { chordPitchClasses } from './chord.ts';
-import { beatQuarters, measureQuarters, mostCommon, type Score } from './notes.ts';
+import { beatQuarters, measureQuarters, mostCommon, type NoteEvent, type Score } from './notes.ts';
 
 // The package's main entry is a CommonJS bundle: Node's ESM loader offers it only as `default`,
 // while Vite's pre-bundling gives the named export. Take whichever is there.
@@ -119,11 +119,39 @@ export function chordVoicing(chord: NonNullable<ChordEstimate['chord']>): number
 }
 
 /**
- * Write chords as a Standard MIDI File: each chord struck as a block (bass plus root-position
- * triad or seventh) on every beat it holds, each strike lasting to the next beat, or held whole
- * when there are no beats. "No chord" is silence. Times stay in seconds: the file's tempo is
- * `tempo` (120 BPM when unknown) and notes sit at the analysed times, so they line up with the
- * recording even where the beat drifts. No key or time signature is written.
+ * Chords as notes: each chord struck as a block (bass plus root-position triad or seventh) on every
+ * beat it holds, each strike lasting to the next beat or the chord's end, or held whole when no
+ * beat falls on it. A chord that starts between beats is struck at its start too. "No chord" is
+ * silence. Notes are in time order, bass first within a strike. The MIDI export and the practice
+ * backing both play these.
+ */
+export function chordStrikes(
+  chords: readonly ChordEstimate[],
+  beats: readonly number[] = [],
+): NoteEvent[] {
+  const notes: NoteEvent[] = [];
+  for (const c of chords) {
+    if (!c.chord || !(c.end > c.start)) continue;
+    const inside = beats.filter((b) => b >= c.start - 1e-6 && b < c.end - 1e-6);
+    const strikes =
+      inside.length > 0 && Math.abs((inside[0] ?? 0) - c.start) < 1e-6
+        ? inside
+        : [c.start, ...inside];
+    const voicing = chordVoicing(c.chord);
+    strikes.forEach((start, i) => {
+      const end = strikes[i + 1] ?? c.end;
+      voicing.forEach((pitch, v) =>
+        notes.push({ start, end, pitch, velocity: v === 0 ? BASS_VELOCITY : CHORD_VELOCITY }),
+      );
+    });
+  }
+  return notes;
+}
+
+/**
+ * Write chords as a Standard MIDI File: the notes of `chordStrikes`. Times stay in seconds: the
+ * file's tempo is `tempo` (120 BPM when unknown) and notes sit at the analysed times, so they line
+ * up with the recording even where the beat drifts. No key or time signature is written.
  */
 export function chordsToMidi(
   chords: readonly ChordEstimate[],
@@ -137,24 +165,12 @@ export function chordsToMidi(
   const track = midi.addTrack();
   track.name = name;
   track.channel = 0;
-  for (const c of chords) {
-    if (!c.chord || !(c.end > c.start)) continue;
-    const inside = beats.filter((b) => b >= c.start - 1e-6 && b < c.end - 1e-6);
-    const strikes =
-      inside.length > 0 && Math.abs((inside[0] ?? 0) - c.start) < 1e-6
-        ? inside
-        : [c.start, ...inside];
-    const voicing = chordVoicing(c.chord);
-    strikes.forEach((time, i) => {
-      const end = strikes[i + 1] ?? c.end;
-      voicing.forEach((pitch, v) =>
-        track.addNote({
-          midi: pitch,
-          time,
-          duration: end - time,
-          velocity: v === 0 ? BASS_VELOCITY : CHORD_VELOCITY,
-        }),
-      );
+  for (const note of chordStrikes(chords, beats)) {
+    track.addNote({
+      midi: note.pitch,
+      time: note.start,
+      duration: note.end - note.start,
+      velocity: note.velocity,
     });
   }
   return Uint8Array.from(midi.toArray());

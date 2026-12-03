@@ -7,6 +7,7 @@ import {
   type Player,
 } from './player.ts';
 import type { PracticeAudio } from './practice/engine.ts';
+import { mixGains } from './practice/schedule.ts';
 import { formatClock } from './timeline.ts';
 import { usePlayer, usePracticeAudio } from './usePlayer.ts';
 
@@ -15,6 +16,8 @@ interface PracticeBarProps {
   readonly practice: PracticeAudio;
   /** Whether the analysis found beats to click on. */
   readonly hasBeats: boolean;
+  /** Whether there are chords (other than "no chord") to play. */
+  readonly hasChords: boolean;
   /** Seconds the timeline spans (the recording, or the last chord if that ends later). */
   readonly length: number;
 }
@@ -23,15 +26,24 @@ interface PracticeBarProps {
  * The practice controls under the player: a Play/Pause button, the clock (with the speed when it is
  * not 100%), a Speed slider with a reset, and while a loop is set what it repeats ("Looping A (2),
  * 0:16–0:33", read out politely) with a button to clear it; a Click toggle (a click on every beat,
- * higher on the downbeats, off by default and unavailable without beats) with its volume. They all
- * drive the same `<audio>` element.
+ * higher on the downbeats, off by default and unavailable without beats) with its volume; a Chords
+ * toggle (the corrected chords struck on the beats by a simple synth voice, off by default) with a
+ * Song ↔ Chords balance, whose gains the bar carries as `data-song-gain` and `data-chord-gain`.
+ * They all drive the same `<audio>` element.
  */
-export function PracticeBar({ player, practice, hasBeats, length }: PracticeBarProps) {
+export function PracticeBar({ player, practice, hasBeats, hasChords, length }: PracticeBarProps) {
   const { time, playing, rate, loop } = usePlayer(player);
-  const { click, clickVolume } = usePracticeAudio(practice);
+  const { click, clickVolume, chords, balance } = usePracticeAudio(practice);
+  const gains = mixGains(balance, chords);
   const speed = speedPercent(rate);
   return (
-    <div className="practice-bar" role="group" aria-label="Practice">
+    <div
+      className="practice-bar"
+      role="group"
+      aria-label="Practice"
+      data-song-gain={gains.song}
+      data-chord-gain={gains.chords}
+    >
       <button type="button" className="practice-play" onClick={() => player.toggle()}>
         {playing ? 'Pause' : 'Play'}
       </button>
@@ -78,6 +90,32 @@ export function PracticeBar({ player, practice, hasBeats, length }: PracticeBarP
           disabled={!hasBeats}
           onChange={(event) => practice.setClickVolume(Number(event.currentTarget.value) / 100)}
         />
+      </div>
+      <div className="practice-chords">
+        <button
+          type="button"
+          aria-pressed={chords}
+          disabled={!hasChords}
+          title={hasChords ? undefined : 'No chords were found to play'}
+          onClick={() => practice.setChords(!chords)}
+        >
+          Chords
+        </button>
+        <span aria-hidden="true">Song</span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={balance}
+          aria-label="Song and chords balance"
+          aria-valuetext={
+            balance === 0 ? 'song only' : balance === 100 ? 'chords only' : `${balance}% chords`
+          }
+          disabled={!chords}
+          onChange={(event) => practice.setBalance(Number(event.currentTarget.value))}
+        />
+        <span aria-hidden="true">Chords</span>
       </div>
       <p className="practice-loop" aria-live="polite">
         {loop ? `Looping ${loop.label}, ${formatClock(loop.start)}–${formatClock(loop.end)}` : ''}

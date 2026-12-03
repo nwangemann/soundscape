@@ -136,10 +136,15 @@ export function ChordTimeline({
     },
     [player, practice],
   );
-  // The click follows the bars as corrected.
+  // The click and the chord backing follow the bars and chords as corrected.
   useEffect(
-    () => practice.setBeats(analysis.beats ?? [], analysis.downbeats),
-    [practice, analysis.beats, analysis.downbeats],
+    () =>
+      practice.setMusic({
+        beats: analysis.beats ?? [],
+        downbeats: analysis.downbeats,
+        chords: analysis.chords ?? NO_CHORDS,
+      }),
+    [practice, analysis.beats, analysis.downbeats, analysis.chords],
   );
   const [selected, setSelected] = useState<number>();
   const [focused, setFocused] = useState(0);
@@ -253,6 +258,7 @@ export function ChordTimeline({
         practice={practice}
         length={length}
         hasBeats={(analysis.beats?.length ?? 0) > 0}
+        hasChords={(analysis.chords ?? NO_CHORDS).some((c) => c.chord)}
       />
       {blocks.length === 0 ? (
         <p className="timeline-empty">No chords were found in this recording.</p>

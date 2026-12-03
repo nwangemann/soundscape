@@ -45,6 +45,14 @@ Before the stretch lag, the sync error was −2 ms at 100% and +12, +25, +54 and
 
 The acceptance bar was a sync median within 10 ms, a 95th percentile within 30 ms and drift within 10 ms over 4 minutes at 100% and 50%; every speed meets it. The sync median at 100% is under 5 ms, so `CLICK_OFFSET_SECONDS` stays 0.
 
+## Chord backing
+
+The backing plays the chords as corrected, struck on the beats exactly as the MIDI export writes them: `chordStrikes` in `src/core/midi.ts` is shared by both, so the export and the backing cannot disagree. It is a second stream on the same scheduler, through its own gain into the master: each note is one oscillator with a `PeriodicWave` of ten harmonics at 1/k^1.5, shaped like the project's synth, an 8 ms attack, an exponential decay (time constant 1.4 s) and an 80 ms release (`src/ui/practice/voice.ts`). A note's length is its stretch of the song divided by the rate, so a strike lasts to the next beat at any speed; its pitch is the note's own, since nothing is resampled. A chord correction changes the notes and re-syncs, so the next strike already plays the new chord. Strikes take the same `stretchLag` as the click.
+
+A "Song ↔ Chords" balance `b` from 0 to 100 sets the song gain to `min(1, 2(1 − b/100))` and the chord gain to `min(1, 2b/100)`: both full at 50, the chords alone at 100, the song alone at 0. With the backing off the song is at full gain whatever the balance.
+
+Rejected: rendering the backing to a buffer in a worker (re-rendered at every speed change and correction, and drifting against the element); a sampled instrument (an asset to license and load for a practice aid); scheduling a whole chord as one node (a correction or a loop wrap must cut single notes).
+
 ## Rejected
 
 - Playing a decoded `AudioBuffer` instead of the element: loops would be sample-accurate, but changing its rate changes its pitch, so slowing down would need a time-stretcher of our own.

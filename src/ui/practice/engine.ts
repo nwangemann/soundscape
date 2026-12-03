@@ -1,24 +1,39 @@
 /**
- * Practice audio: a click track played with the recording (Phase 3 decisions D4 and D5, ADR 0025).
+ * Practice audio: a click track and a chord backing played with the recording (Phase 3 decisions
+ * D4 and D5, ADR 0025).
  *
- * The `<audio>` element stays the player and the clock. The first time the click is switched on
- * (inside that click, so the browser lets the context start), the element is routed through Web
- * Audio: element → song gain → master → destination, with the click's own gain into the same
- * master, so song and click leave through one output with one latency. Until then playback is
- * untouched.
+ * The `<audio>` element stays the player and the clock. The first time the click or the chords
+ * are switched on (inside that click, so the browser lets the context start), the element is
+ * routed through Web Audio: element → song gain → master → destination, with the click's and the
+ * chords' gains into the same master, so everything leaves through one output with one latency.
+ * Until then playback is untouched.
  *
- * A lookahead scheduler runs every 25 ms while playing: it reads both clocks, maps the beats due in
- * the next 200 ms of context time from media time to context time, and starts one short oscillator
- * per beat. A seek, a loop wrap (a seek too), a pause, a rate change or new beats cancel what is
- * pending and re-sync. A beat up to 30 ms behind the playhead at a re-sync still sounds at once, so
- * the first beat of a loop is not dropped.
+ * A lookahead scheduler runs every 25 ms while playing: it reads both clocks, maps what is due in
+ * the next 200 ms of context time from media time to context time, and starts one short
+ * oscillator per beat for the click and one voice per note for the chords (each note's length
+ * divided by the rate, so it lasts as long as its stretch of the song at any speed). A seek, a
+ * loop wrap (a seek too), a pause, a rate change, a new loop, new beats or corrected chords cancel
+ * what is pending and re-sync. A beat or strike up to 30 ms behind the playhead at a re-sync still
+ * sounds at once, so the first beat of a loop is not dropped.
  */
+import type { ChordEstimate } from '@/core/analysis.ts';
+import { chordStrikes } from '@/core/midi.ts';
 import type { Player } from '../player.ts';
-import { clicksDue, contextTime, mediaTime, stretchLag, type ClockSync } from './schedule.ts';
+import {
+  clicksDue,
+  contextTime,
+  mediaTime,
+  mixGains,
+  notesDue,
+  stretchLag,
+  type ClockSync,
+  type ScheduledNote,
+} from './schedule.ts';
+import { playNote } from './voice.ts';
 
 /**
- * Seconds added to every scheduled click; calibrated by measurement (ADR 0025). At normal speed
- * the click landed within 2 ms of the song, so no offset is needed; slower speeds take off `stretchLag`.
+ * Seconds added to everything scheduled; calibrated by measurement (ADR 0025). At normal speed the
+ * click landed within 2 ms of the song, so no offset is needed; slower speeds take off `stretchLag`.
  */
 export const CLICK_OFFSET_SECONDS = 0;
 /** Scheduler period and lookahead, in seconds of context time (D5). */
@@ -37,11 +52,24 @@ const ACCENT_HZ = 1500;
 const CLICK_PEAK = 0.5;
 /** Where the click volume starts, 0–1. */
 export const DEFAULT_CLICK_VOLUME = 0.8;
+/** Where the Song ↔ Chords balance starts, 0–100: both at full gain. */
+export const DEFAULT_BALANCE = 50;
 
 export interface PracticeAudioSnapshot {
   readonly click: boolean;
   /** 0–1. */
   readonly clickVolume: number;
+  readonly chords: boolean;
+  /** Song ↔ Chords, 0–100. */
+  readonly balance: number;
+}
+
+/** What the practice audio plays along to. */
+export interface PracticeMusic {
+  readonly beats: readonly number[];
+  readonly downbeats?: readonly number[] | undefined;
+  /** The chords as corrected. */
+  readonly chords: readonly ChordEstimate[];
 }
 
 export interface PracticeAudio {
@@ -52,33 +80,45 @@ export interface PracticeAudio {
   /** Switch the click on or off. Call it from the listener's click: it may start audio. */
   setClick(on: boolean): void;
   setClickVolume(volume: number): void;
-  /** The beats to click on (seconds), accented on the downbeats. */
-  setBeats(beats: readonly number[], downbeats: readonly number[] | undefined): void;
+  /** Switch the chord backing on or off. Call it from the listener's click: it may start audio. */
+  setChords(on: boolean): void;
+  setBalance(balance: number): void;
+  /** The beats to click on (accented on the downbeats) and the chords to play. */
+  setMusic(music: PracticeMusic): void;
   /** Close the audio context. */
   dispose(): void;
 }
 
 interface Graph {
   readonly context: AudioContext;
+  readonly master: GainNode;
   readonly clickGain: GainNode;
+  readonly chordGain: GainNode;
+  songGain?: GainNode;
 }
 
-// Not 'play': the clock only moves from 'playing', and syncing on both would click twice.
+// Not 'play': the clock only moves from 'playing', and syncing on both would play twice.
 const MEDIA_EVENTS = ['seeking', 'seeked', 'playing', 'pause', 'ratechange'] as const;
 
 export function createPracticeAudio(player: Player): PracticeAudio {
   const listeners = new Set<() => void>();
-  let snapshot: PracticeAudioSnapshot = { click: false, clickVolume: DEFAULT_CLICK_VOLUME };
+  let snapshot: PracticeAudioSnapshot = {
+    click: false,
+    clickVolume: DEFAULT_CLICK_VOLUME,
+    chords: false,
+    balance: DEFAULT_BALANCE,
+  };
   let element: HTMLMediaElement | undefined;
   let graph: Graph | undefined;
   /** The element routed into the graph; an element can be routed only once. */
   let routed: HTMLMediaElement | undefined;
   let beats: readonly number[] = [];
   let downbeats: readonly number[] | undefined;
+  let notes: readonly ScheduledNote[] = [];
   let sync: ClockSync | undefined;
-  /** Media time up to which clicks are scheduled. */
+  /** Media time up to which everything is scheduled. */
   let scheduledTo = 0;
-  /** The envelopes of clicks not yet ended; disconnecting one silences its click. */
+  /** The envelopes of sounds not yet ended; disconnecting one silences its sound. */
   let pending: GainNode[] = [];
   let timer: ReturnType<typeof setInterval> | undefined;
   let loop = player.getSnapshot().loop;
@@ -88,23 +128,35 @@ export function createPracticeAudio(player: Player): PracticeAudio {
     for (const listener of listeners) listener();
   }
 
+  function applyGains() {
+    if (!graph) return;
+    const mix = mixGains(snapshot.balance, snapshot.chords);
+    graph.clickGain.gain.value = snapshot.clickVolume;
+    graph.chordGain.gain.value = mix.chords;
+    if (graph.songGain) graph.songGain.gain.value = mix.song;
+  }
+
   function build(): Graph {
     const context = new AudioContext();
     const master = context.createGain();
     master.connect(context.destination);
     const clickGain = context.createGain();
-    clickGain.gain.value = snapshot.clickVolume;
     clickGain.connect(master);
-    graph = { context, clickGain };
-    route(graph, master);
-    return graph;
+    const chordGain = context.createGain();
+    chordGain.connect(master);
+    const built: Graph = { context, master, clickGain, chordGain };
+    graph = built;
+    route(built);
+    applyGains();
+    return built;
   }
 
   /** Send the element through the graph (once per element: Web Audio allows no more). */
-  function route(target: Graph, master: AudioNode) {
+  function route(target: Graph) {
     if (!element || routed === element) return;
     const songGain = target.context.createGain();
-    target.context.createMediaElementSource(element).connect(songGain).connect(master);
+    target.context.createMediaElementSource(element).connect(songGain).connect(target.master);
+    target.songGain = songGain;
     routed = element;
   }
 
@@ -115,6 +167,19 @@ export function createPracticeAudio(player: Player): PracticeAudio {
     sync = undefined;
   }
 
+  /** Keep `envelope` until its sound ends, so a re-sync can silence it. */
+  function track(source: OscillatorNode, envelope: GainNode) {
+    pending.push(envelope);
+    source.addEventListener(
+      'ended',
+      () => {
+        envelope.disconnect();
+        pending = pending.filter((p) => p !== envelope);
+      },
+      { once: true },
+    );
+  }
+
   function click(target: Graph, when: number, accent: boolean) {
     const { context } = target;
     const oscillator = context.createOscillator();
@@ -123,41 +188,51 @@ export function createPracticeAudio(player: Player): PracticeAudio {
     envelope.gain.setValueAtTime(CLICK_PEAK, when);
     envelope.gain.exponentialRampToValueAtTime(0.001, when + CLICK_SECONDS);
     oscillator.connect(envelope).connect(target.clickGain);
-    oscillator.addEventListener(
-      'ended',
-      () => {
-        envelope.disconnect();
-        pending = pending.filter((p) => p !== envelope);
-      },
-      { once: true },
-    );
+    track(oscillator, envelope);
     oscillator.start(when);
     oscillator.stop(when + CLICK_SECONDS);
-    pending.push(envelope);
   }
 
   function tick() {
-    if (!graph || !element || !snapshot.click) return;
+    if (!graph || !element || !(snapshot.click || snapshot.chords)) return;
     if (element.paused || element.seeking || element.readyState < 3) return;
     const now = graph.context.currentTime;
     const media = element.currentTime;
     const rate = element.playbackRate;
-    if (sync && rate === sync.rate) {
-      const error = media - mediaTime(sync, now);
+    let reading = sync;
+    if (reading && rate === reading.rate) {
+      const error = media - mediaTime(reading, now);
       if (Math.abs(error) > RESYNC_SECONDS) resync();
-      else sync = { ...sync, media: sync.media + error * SLEW };
-    } else if (sync) {
+      else sync = { ...reading, media: reading.media + error * SLEW };
+    } else if (reading) {
       resync();
     }
     if (!sync) {
       sync = { media, context: now, rate };
       scheduledTo = media - CATCH_UP_SECONDS;
     }
-    const horizon = mediaTime(sync, now + LOOKAHEAD_SECONDS);
+    reading = sync;
+    const horizon = mediaTime(reading, now + LOOKAHEAD_SECONDS);
     if (horizon <= scheduledTo) return;
-    for (const due of clicksDue({ beats, downbeats, loop, from: scheduledTo, to: horizon })) {
-      const when = contextTime(sync, due.time) + CLICK_OFFSET_SECONDS - stretchLag(sync.rate);
-      click(graph, Math.max(now, when), due.accent);
+    const lag = CLICK_OFFSET_SECONDS - stretchLag(rate);
+    const at = (time: number) => Math.max(now, contextTime(reading, time) + lag);
+    const window = { loop, from: scheduledTo, to: horizon };
+    if (snapshot.click) {
+      for (const due of clicksDue({ ...window, beats, downbeats })) {
+        click(graph, at(due.time), due.accent);
+      }
+    }
+    if (snapshot.chords) {
+      for (const note of notesDue({ ...window, notes })) {
+        const voice = playNote(
+          graph.context,
+          graph.chordGain,
+          note,
+          at(note.start),
+          (note.end - note.start) / rate,
+        );
+        track(voice.oscillator, voice.envelope);
+      }
     }
     scheduledTo = horizon;
   }
@@ -169,6 +244,21 @@ export function createPracticeAudio(player: Player): PracticeAudio {
   function stopTimer() {
     if (timer !== undefined) clearInterval(timer);
     timer = undefined;
+  }
+
+  /** Start or stop the scheduler after the click or the chords were switched. */
+  function switched() {
+    resync();
+    applyGains();
+    if (!snapshot.click && !snapshot.chords) {
+      stopTimer();
+      return;
+    }
+    const target = graph ?? build();
+    // Inside the listener's click, so the browser lets the context start.
+    target.context.resume().catch(() => undefined);
+    startTimer();
+    tick();
   }
 
   function onMediaEvent() {
@@ -205,24 +295,25 @@ export function createPracticeAudio(player: Player): PracticeAudio {
     setClick(on) {
       if (on === snapshot.click) return;
       update({ click: on });
-      resync();
-      if (!on) {
-        stopTimer();
-        return;
-      }
-      const target = graph ?? build();
-      // Inside the listener's click, so the browser lets the context start.
-      target.context.resume().catch(() => undefined);
-      startTimer();
-      tick();
+      switched();
     },
     setClickVolume(volume) {
       update({ clickVolume: volume });
-      if (graph) graph.clickGain.gain.value = volume;
+      applyGains();
     },
-    setBeats(nextBeats, nextDownbeats) {
-      beats = nextBeats;
-      downbeats = nextDownbeats;
+    setChords(on) {
+      if (on === snapshot.chords) return;
+      update({ chords: on });
+      switched();
+    },
+    setBalance(balance) {
+      update({ balance });
+      applyGains();
+    },
+    setMusic(music) {
+      beats = music.beats;
+      downbeats = music.downbeats;
+      notes = chordStrikes(music.chords, music.beats);
       resync();
     },
     dispose() {

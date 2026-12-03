@@ -4,7 +4,7 @@ import { arrange } from '../testset/arrange';
 import { midiFromArrangement } from '../testset/midi';
 import { PIECES } from '../testset/pieces';
 import { expandPiece } from '../testset/score';
-import { chordsToMidi, chordVoicing, readMidi } from './midi';
+import { chordStrikes, chordsToMidi, chordVoicing, readMidi } from './midi';
 
 const notes = (list: [number, number, number][], velocity = 1) =>
   list.map(([start, duration, midi]) => ({ start, duration, midi, velocity }));
@@ -105,5 +105,37 @@ describe('chordsToMidi', () => {
       expect.arrayContaining([7, 11, 2]),
     );
     expect(score.notes.every((n) => n.end <= 3 + 1e-3)).toBe(true);
+  });
+});
+
+/** `n` copies of a time span, one per voice of a strike. */
+const times = (n: number, start: number, end: number) =>
+  Array.from({ length: n }, () => [start, end]);
+
+describe('chordStrikes', () => {
+  const G = { root: 7, quality: 'maj' } as const;
+
+  it('strikes a chord on each beat it holds, to the next beat or its end', () => {
+    const struck = chordStrikes([{ start: 0, end: 1.2, chord: G }], [0, 0.5, 1, 1.5]);
+    expect(struck.map((n) => [n.start, n.end])).toEqual([
+      ...times(4, 0, 0.5),
+      ...times(4, 0.5, 1),
+      ...times(4, 1, 1.2),
+    ]);
+    expect(struck.slice(0, 4).map((n) => n.pitch)).toEqual([43, 55, 59, 62]);
+    expect(struck.slice(0, 4).map((n) => n.velocity)).toEqual([0.8, 0.7, 0.7, 0.7]);
+  });
+
+  it('strikes a chord that starts between beats at its start', () => {
+    const struck = chordStrikes([{ start: 0.25, end: 1, chord: G }], [0, 0.5]);
+    expect([...new Set(struck.map((n) => n.start))]).toEqual([0.25, 0.5]);
+  });
+
+  it('holds a chord whole without beats, and leaves "no chord" silent', () => {
+    const struck = chordStrikes([
+      { start: 0, end: 2, chord: G },
+      { start: 2, end: 3, chord: null },
+    ]);
+    expect(struck.map((n) => [n.start, n.end])).toEqual(times(4, 0, 2));
   });
 });

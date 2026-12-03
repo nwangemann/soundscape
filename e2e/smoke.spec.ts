@@ -366,3 +366,99 @@ test('the sample plays a click on the beats', async ({ page }) => {
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });
+
+const PITCH_CLASS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/** The pitch class of a chord name's root: "Bb7" → 10. */
+function rootOf(name: string): number {
+  const [, letter = 'C', accidental = ''] = /^([A-G])([b#]?)/.exec(name) ?? [];
+  const shift = accidental === 'b' ? -1 : accidental === '#' ? 1 : 0;
+  return ((PITCH_CLASS[letter] ?? 0) + shift + 12) % 12;
+}
+
+/** The pitch class of a frequency. */
+const pitchClassOf = (hz: number) => (Math.round(69 + 12 * Math.log2(hz / 440)) + 1200) % 12;
+
+/** The voices of the first strike: the starts scheduled at the earliest time. */
+function firstStrike(list: readonly Start[]): Start[] {
+  const voices = list.filter(([, , hz]) => hz !== 1000 && hz !== 1500);
+  const first = Math.min(...voices.map(([when]) => when));
+  return voices.filter(([when]) => Math.abs(when - first) < 1e-6);
+}
+
+// The chord backing on the sample: chords struck with their own root in the bass, following a
+// correction, and the balance fading the song out.
+test('the sample plays a chord backing that follows corrections', async ({ page }) => {
+  await page.addInitScript(RECORD_STARTS);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  await expect(page.getByRole('status', { name: 'Analysis results' })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  const practice = page.getByRole('group', { name: 'Practice' });
+  const toggle = practice.getByRole('button', { name: 'Chords', exact: true });
+  const balance = practice.getByRole('slider', { name: 'Song and chords balance' });
+  const play = practice.getByRole('button', { name: 'Play' });
+  const pause = practice.getByRole('button', { name: 'Pause' });
+  const starts = () => page.evaluate('window.__starts') as Promise<Start[]>;
+  const clear = () => page.evaluate('window.__starts.length = 0');
+  const chord = page.locator('.chord').nth(4);
+
+  await expect(balance).toBeDisabled();
+  await expect(practice).toHaveAttribute('data-song-gain', '1');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(practice).toHaveAttribute('data-chord-gain', '1');
+
+  /** Seek to the chord, play a moment, and return the first strike's voices. */
+  async function strikeAtChord(): Promise<Start[]> {
+    await chord.click();
+    await clear();
+    await play.click();
+    await page.waitForTimeout(400);
+    await pause.click();
+    return firstStrike(await starts());
+  }
+
+  // A strike is a block of four or five voices, the chord's root in the bass, scheduled ahead.
+  const name = (await chord.locator('.chord-name').textContent()) ?? '';
+  const strike = await strikeAtChord();
+  expect(strike.length).toBeGreaterThanOrEqual(4);
+  expect(strike.length).toBeLessThanOrEqual(5);
+  for (const [when, now] of strike) expect(when).toBeGreaterThanOrEqual(now);
+  const bass = Math.min(...strike.map(([, , hz]) => hz));
+  expect(pitchClassOf(bass)).toBe(rootOf(name));
+
+  // Correct the chord to one a tritone away: the backing plays the new root.
+  const corrected = (rootOf(name) + 6) % 12;
+  const editor = page.getByRole('form', { name: /^Edit chord at / });
+  await expect(editor).toBeVisible();
+  const option = await editor
+    .getByLabel('Root')
+    .locator('option')
+    .evaluateAll(
+      (options: { textContent: string | null }[], pc: number) =>
+        options
+          .map((o) => o.textContent ?? '')
+          .find((text) => {
+            const letters: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+            const [, letter = 'C', accidental = ''] = /^([A-G])([b#]?)/.exec(text) ?? [];
+            const shift = accidental === 'b' ? -1 : accidental === '#' ? 1 : 0;
+            return ((letters[letter] ?? 0) + shift + 12) % 12 === pc;
+          }),
+      corrected,
+    );
+  expect(option).toBeTruthy();
+  await editor.getByLabel('Root').selectOption({ label: option ?? '' });
+  await editor.getByRole('button', { name: 'Apply' }).click();
+  const after = await strikeAtChord();
+  expect(pitchClassOf(Math.min(...after.map(([, , hz]) => hz)))).toBe(corrected);
+
+  // The balance at 100: the chords alone.
+  await balance.fill('100');
+  await expect(practice).toHaveAttribute('data-song-gain', '0');
+  await expect(practice).toHaveAttribute('data-chord-gain', '1');
+  await toggle.click();
+  await expect(practice).toHaveAttribute('data-song-gain', '1');
+});
