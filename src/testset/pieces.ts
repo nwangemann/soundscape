@@ -118,6 +118,19 @@ export const PIECES: readonly Piece[] = [
     sections: [{ key: 'A major', chords: 'I:2 V:2 vi:2 IV:2', repeat: 8 }],
   },
   {
+    id: 'pop-07-d-waltz-drums',
+    title: 'I–vi–IV–V7 waltz in D major with drums',
+    style: 'pop',
+    bpm: 96,
+    beatsPerBar: 3,
+    texture: 'pulse',
+    drums: true,
+    sections: [
+      { key: 'D major', chords: 'I vi IV V7', repeat: 4 },
+      { key: 'D major', chords: 'I IV V7 I' },
+    ],
+  },
+  {
     id: 'modal-01-d-dorian',
     title: 'i–IV vamp in D dorian',
     style: 'modal',
@@ -146,6 +159,19 @@ export const PIECES: readonly Piece[] = [
     texture: 'block',
     drums: false,
     sections: [{ key: 'E phrygian', chords: 'i II i vii', repeat: 4 }],
+  },
+  {
+    id: 'modal-04-a-minor-waltz',
+    title: 'i–VI–III–VII waltz in A minor',
+    style: 'modal',
+    bpm: 144,
+    beatsPerBar: 3,
+    texture: 'arpeggio',
+    drums: false,
+    sections: [
+      { key: 'A minor', chords: 'i VI III VII', repeat: 4 },
+      { key: 'A minor', chords: 'i iv V7 i' },
+    ],
   },
   {
     id: 'mod-01-c-to-g-pivot',

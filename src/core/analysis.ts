@@ -71,6 +71,12 @@ export interface Analysis {
   readonly tempo?: number;
   /** Beat times in seconds. */
   readonly beats?: readonly number[];
+  /** Bar starts in seconds: a subset of `beats`. */
+  readonly downbeats?: readonly number[];
+  /** Beats in a bar: 3 or 4 when detected. */
+  readonly beatsPerBar?: number;
+  /** How sure the bar placement is, 0–1. */
+  readonly barConfidence?: number;
   /** The form: sections in time order, labelled so repeats share a label. */
   readonly sections?: readonly SectionEstimate[];
 }

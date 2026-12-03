@@ -1,6 +1,6 @@
 // Score an analyzer on the rendered test set: key, chords (MajMin WCSR), numerals, cadences,
-// tempo, beats and speed.
-// Usage: npm run eval [-- --analyzer core|oracle|constant] [--set testset] [--json results.json]
+// tempo, beats, downbeats and meter, sections and speed.
+// Usage: npm run eval [-- --analyzer core|oracle|bars44|constant] [--set testset] [--json results.json]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -98,6 +98,8 @@ const header = [
   padLeft('bpm', 7),
   padLeft('err', 7),
   padLeft('beatF', 7),
+  padLeft('dbF', 7),
+  padLeft('bar', 4),
   padLeft('sec3', 7),
   padLeft('time', 7),
 ].join('  ');
@@ -117,6 +119,8 @@ for (const { id, score, analysisSeconds } of rows) {
       padLeft(score.tempo ? score.tempo.estimate.toFixed(1) : '—', 7),
       padLeft(score.tempo ? percent(score.tempo.error) : '—', 7),
       padLeft(percent(score.beats?.fMeasure), 7),
+      padLeft(percent(score.downbeats?.fMeasure), 7),
+      padLeft(score.meter ? String(score.meter.estimate) : '—', 4),
       padLeft(percent(score.sections?.boundaryF[1]), 7),
       padLeft(`${analysisSeconds.toFixed(2)}s`, 7),
     ].join('  '),
@@ -130,6 +134,11 @@ const describe = (summary: Summary) =>
     `numerals ${percent(summary.numerals?.accuracy)}, cadence F ${percent(summary.cadences?.fMeasure)} (P ${percent(summary.cadences?.precision)}, R ${percent(summary.cadences?.recall)}, ${summary.cadences?.reference ?? 0} cadences)`,
     `tempo within ${TEMPO_TOLERANCE * 100}% ${percent(summary.tempo?.correct)} (any octave ${percent(summary.tempo?.correctAnyOctave)}), mean error ${percent(summary.tempo?.meanError)} over ${summary.tempo?.pieces ?? 0} pieces with an audible beat`,
     `beat F ${percent(summary.beats?.fMeasure)}`,
+    ...(summary.downbeats
+      ? [
+          `downbeat F ${percent(summary.downbeats.fMeasure)} · meter ${percent(summary.meter?.correct)} over ${summary.meter?.pieces ?? 0} pieces at the right tempo`,
+        ]
+      : []),
     ...(summary.sections
       ? [
           `sections: boundary F ${percent(summary.sections.boundaryF[0])} at ±0.5 s, ${percent(summary.sections.boundaryF[1])} at ±3 s, pairwise label F ${percent(summary.sections.pairwiseF)} over ${summary.sections.pieces} pieces with a form`,

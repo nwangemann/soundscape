@@ -224,6 +224,67 @@ describe('scoreBeats', () => {
   });
 });
 
+describe('downbeats and meter', () => {
+  const truth = expandPiece({
+    id: 't',
+    title: 't',
+    style: 'pop',
+    bpm: 120,
+    beatsPerBar: 4,
+    texture: 'pulse',
+    drums: true,
+    sections: [{ key: 'C major', chords: 'I IV V I' }],
+  });
+  const { beats, downbeats } = truth;
+  const analysis = (tempo: number, bars: readonly number[], beatsPerBar = 4) => ({
+    tempo,
+    beats,
+    downbeats: bars,
+    beatsPerBar,
+  });
+
+  it('scores an exact copy 100% and the right meter', () => {
+    const score = scorePiece(truth, analysis(120, downbeats));
+    expect(score.downbeats?.fMeasure).toBe(1);
+    expect(score.meter).toEqual({ estimate: 4, correct: true });
+  });
+
+  it('scores bars shifted by one beat 0%', () => {
+    const shifted = beats.filter((_, i) => i % 4 === 1);
+    expect(scorePiece(truth, analysis(120, shifted)).downbeats?.fMeasure).toBe(0);
+  });
+
+  it('gives half precision for a bar every 2nd beat of 4/4', () => {
+    const halves = beats.filter((_, i) => i % 2 === 0);
+    const score = scorePiece(truth, analysis(120, halves, 2)).downbeats;
+    expect(score?.precision).toBe(0.5);
+    expect(score?.recall).toBe(1);
+    expect(scorePiece(truth, analysis(120, halves, 2)).meter?.correct).toBe(false);
+  });
+
+  it('does not score meter at double tempo', () => {
+    const score = scorePiece(truth, analysis(240, downbeats));
+    expect(score.downbeats).toBeDefined();
+    expect(score.meter).toBeUndefined();
+  });
+
+  it('summarises downbeat F as a mean and meter as a share', () => {
+    const summary = summarize([
+      scorePiece(truth, analysis(120, downbeats)),
+      scorePiece(
+        truth,
+        analysis(
+          120,
+          beats.filter((_, i) => i % 4 === 1),
+          3,
+        ),
+      ),
+    ]);
+    expect(summary.downbeats).toEqual({ fMeasure: 0.5, pieces: 2 });
+    expect(summary.meter).toEqual({ correct: 0.5, pieces: 2 });
+  });
+});
+
 describe('analyzers', () => {
   const silence = { samples: new Float32Array(10), sampleRate: 10 };
 
@@ -246,6 +307,8 @@ describe('analyzers', () => {
       pieces: audible,
     });
     expect(summary.beats).toEqual({ fMeasure: 1, pieces: audible });
+    expect(summary.downbeats).toEqual({ fMeasure: 1, pieces: audible });
+    expect(summary.meter).toEqual({ correct: 1, pieces: audible });
   });
 
   it('does not score tempo or beats where the beat cannot be heard', () => {

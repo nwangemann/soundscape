@@ -59,8 +59,17 @@ export const ANALYZERS = {
     cadences: referenceCadences(truth),
     tempo: truth.bpm,
     beats: truth.beats,
+    downbeats: truth.downbeats,
+    beatsPerBar: truth.beatsPerBar,
     ...(truth.sections && { sections: truth.sections }),
   }),
+
+  /** The real analysis with a bar every 4th beat from the first: the floor for downbeats and meter. */
+  bars44: (audio) => {
+    const analysis = analyze(audio);
+    const beats = analysis.beats ?? [];
+    return { ...analysis, downbeats: beats.filter((_, i) => i % 4 === 0), beatsPerBar: 4 };
+  },
 
   /** Always C major, a C chord and 120 BPM: the floor any detector has to beat. */
   constant: (audio) => {
@@ -76,7 +85,7 @@ export const ANALYZERS = {
 export function shiftAnalysis(analysis: Analysis, seconds: number): Analysis {
   const span = <T extends { start: number; end: number }>(list: readonly T[]) =>
     list.map((x) => ({ ...x, start: x.start + seconds, end: x.end + seconds }));
-  const { keys, chords, numerals, sections, cadences, beats } = analysis;
+  const { keys, chords, numerals, sections, cadences, beats, downbeats } = analysis;
   return {
     ...analysis,
     ...(keys && { keys: span(keys) }),
@@ -85,6 +94,7 @@ export function shiftAnalysis(analysis: Analysis, seconds: number): Analysis {
     ...(sections && { sections: span(sections) }),
     ...(cadences && { cadences: cadences.map((c) => ({ ...c, time: c.time + seconds })) }),
     ...(beats && { beats: beats.map((b) => b + seconds) }),
+    ...(downbeats && { downbeats: downbeats.map((b) => b + seconds) }),
   };
 }
 

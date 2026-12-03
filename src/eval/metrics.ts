@@ -504,24 +504,50 @@ export interface PieceScore {
   readonly cadences?: CadenceScore;
   readonly tempo?: TempoScore;
   readonly beats?: BeatScore;
+  /** Bar starts, matched as beats are. */
+  readonly downbeats?: BeatScore;
+  /** Beats per bar; scored only where the tempo is right, since at double tempo it means something else. */
+  readonly meter?: MeterScore;
   readonly sections?: SectionScore;
 }
 
+export interface MeterScore {
+  readonly estimate: number;
+  readonly correct: boolean;
+}
+
 /**
- * Score whatever parts an analysis provides; missing parts stay unscored. Tempo and beats are only
- * scored where the beat can be heard.
+ * Score whatever parts an analysis provides; missing parts stay unscored. Tempo, beats, downbeats
+ * and meter are only scored where the beat can be heard, and meter only where the tempo is right.
  */
 export function scorePiece(truth: GroundTruth, analysis: Analysis): PieceScore {
+  const tempo =
+    truth.beatAudible && analysis.tempo !== undefined
+      ? scoreTempo(truth, analysis.tempo)
+      : undefined;
+  const bars = truth.beatAudible && truth.downbeats.length > 0;
   return {
     ...(analysis.keys && { key: scoreKeys(truth, analysis.keys) }),
     ...(analysis.chords && { chords: scoreChords(truth, analysis.chords) }),
     ...(analysis.numerals && { numerals: scoreNumerals(truth, analysis.numerals) }),
     ...(analysis.cadences && { cadences: scoreCadences(truth, analysis.cadences) }),
-    ...(truth.beatAudible &&
-      analysis.tempo !== undefined && { tempo: scoreTempo(truth, analysis.tempo) }),
+    ...(tempo && { tempo }),
     ...(truth.beatAudible &&
       truth.beats.length > 0 &&
       analysis.beats !== undefined && { beats: scoreBeats(truth.beats, analysis.beats) }),
+    ...(bars &&
+      analysis.downbeats !== undefined && {
+        downbeats: scoreBeats(truth.downbeats, analysis.downbeats),
+      }),
+    ...(bars &&
+      analysis.downbeats !== undefined &&
+      analysis.beatsPerBar !== undefined &&
+      tempo?.correct && {
+        meter: {
+          estimate: analysis.beatsPerBar,
+          correct: analysis.beatsPerBar === truth.beatsPerBar,
+        },
+      }),
     ...(truth.sections &&
       analysis.sections && { sections: scoreSections(truth.sections, analysis.sections) }),
   };
@@ -559,6 +585,10 @@ export interface Summary {
     readonly pieces: number;
   };
   readonly beats?: { readonly fMeasure: number; readonly pieces: number };
+  /** Mean downbeat F over the pieces scored for downbeats. */
+  readonly downbeats?: { readonly fMeasure: number; readonly pieces: number };
+  /** Share of pieces with the right beats per bar, over those at the right tempo. */
+  readonly meter?: { readonly correct: number; readonly pieces: number };
   /** Mean section scores over the pieces annotated with a form. */
   readonly sections?: {
     readonly boundaryF: readonly [number, number];
@@ -595,8 +625,9 @@ function pooled(scores: readonly { byConfidence?: readonly ConfidenceBin[] }[]) 
 
 /**
  * Combine piece scores. Key and chord shares are weighted by duration, as MIREX does; tempo shares
- * are per piece; cadences are pooled. Key, chords, numerals and cadences are summarised only if every piece has them; tempo and beats over
- * the pieces that have them, since pieces without an audible beat are not scored for either.
+ * are per piece; cadences are pooled. Key, chords, numerals and cadences are summarised only if every piece has them;
+ * tempo, beats, downbeats and meter over the pieces that have them, since pieces without an
+ * audible beat (or, for meter, at the wrong tempo) are not scored for them.
  */
 export function summarize(scores: readonly PieceScore[]): Summary {
   const all = <T>(pick: (s: PieceScore) => T | undefined): T[] | undefined => {
@@ -610,6 +641,8 @@ export function summarize(scores: readonly PieceScore[]): Summary {
   const cadences = all((s) => s.cadences);
   const tempos = scores.flatMap((s) => (s.tempo ? [s.tempo] : []));
   const beats = scores.flatMap((s) => (s.beats ? [s.beats] : []));
+  const downbeats = scores.flatMap((s) => (s.downbeats ? [s.downbeats] : []));
+  const meters = scores.flatMap((s) => (s.meter ? [s.meter] : []));
   const sections = scores.flatMap((s) => (s.sections ? [s.sections] : []));
   return {
     pieces: scores.length,
@@ -668,6 +701,12 @@ export function summarize(scores: readonly PieceScore[]): Summary {
     }),
     ...(beats.length > 0 && {
       beats: { fMeasure: mean(beats, (b) => b.fMeasure), pieces: beats.length },
+    }),
+    ...(downbeats.length > 0 && {
+      downbeats: { fMeasure: mean(downbeats, (b) => b.fMeasure), pieces: downbeats.length },
+    }),
+    ...(meters.length > 0 && {
+      meter: { correct: mean(meters, (m) => (m.correct ? 1 : 0)), pieces: meters.length },
     }),
     ...(sections.length > 0 && {
       sections: {
