@@ -19,7 +19,7 @@ Node 24+ must be on PATH. If `node` is not found, add your Node install's `bin` 
 - `npm run eval [-- --analyzer core|oracle|bars44|constant|midi|musicxml] [--set dir] [--json file]`: scores the analysis on the synthetic set (default) or another set. Report its numbers in the commit message for any detection change.
 - `npm run import:fma [-- --download]`: fetches the five FMA mixes listed in `labels/fma/tracks.json` into git-ignored `realset/fma/` (~37 MB, converted to WAV with `afconvert` or `ffmpeg`) and writes ground truth for the tracks whose label file is filled in; then `npm run eval -- --set realset/fma`.
 - `npm run build && npm run eval:melody [-- --set synthetic|guitarset|all] [--limit n] [--cache file]`: scores the melody notes and line in Chromium on the GPU (~45 s synthetic, ~3 min for 180 GuitarSet solos). Keep `--cache` in the scratchpad when tuning `src/core/melody.ts`: it re-scores without running the model.
-- `npm run eval:loops [-- --set realset/guitarset|testset] [--limit n] [--per-piece n] [--json file]`: scores `analyzeLoop` on 2, 4 and 8-bar loops cut from a set, clean and degraded (~4 min for GuitarSet, ~30 s synthetic). Report it for any change to `src/core/loop.ts`.
+- `npm run eval:loops [-- --set realset/guitarset|testset] [--limit n] [--per-piece n] [--json file]`: scores `analyzeLoop` on 2, 3, 4 and 8-bar loops cut from a set, clean and degraded (~5 min for GuitarSet, ~2 min synthetic; several runs can go in parallel). Report it for any change to `src/core/loop.ts`.
 - `npm run import:guitarset`: converts GuitarSet annotations in git-ignored `realset/guitarset/` (see `docs/data-sources.md`) to ground truth; then `npm run eval -- --set realset/guitarset` (~40 s, 180 clips).
 
 ## Preview pane

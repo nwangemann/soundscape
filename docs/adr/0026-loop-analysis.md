@@ -16,13 +16,13 @@ The bars set before measuring, on degraded audio: chords ≥ 65% major/minor rec
 
 Add `analyzeLoop()` (`src/core/loop.ts`) beside `analyze()`. It assumes the audio starts on the first beat of a bar, holds whole bars and repeats, and uses the loop's length for what a file leaves to be guessed:
 
-- **Tempo is ranked, not searched for.** The loop holds 1, 2, 4, 8 or 16 bars of 4 or 3 beats, so its tempo is 60 × beats ÷ length for one of at most ten beat counts (those between 50 and 220 BPM). Each reading is scored as `estimateTempo` scores a lag: the onsets' autocorrelation at the beat, at half of it and at twice it, times the same tempo prior. Readings in 3 are multiplied by 0.7. All readings are returned best first (`tempoCandidates`), and the caller can pass the beat count to override the choice.
+- **Tempo is ranked, not searched for.** The loop holds 1, 2, 3, 4, 8 or 16 bars of 4 or 3 beats, so its tempo is 60 × beats ÷ length for one of at most twelve beat counts (those between 50 and 220 BPM). Each reading is scored as `estimateTempo` scores a lag: the onsets' autocorrelation at the beat, at half of it and at twice it, times the same tempo prior. Readings in 3 are multiplied by 0.7. All readings are returned best first (`tempoCandidates`), and the caller can pass the beat count to override the choice.
 - **Beats and bars are a grid.** Beats are evenly spaced from zero and a bar starts every 3rd or 4th; nothing is tracked.
 - **The music wraps.** The loop is analysed as the middle of three copies played end to end, so chroma frames, the onset autocorrelation and the chord smoothing all read across the seam.
 - **One key.** Key tracking is run with a switching cost no fit can repay, then refined from the chords as for files.
 - No cadences or sections: a loop has no phrase ends to read them against.
 
-`npm run eval:loops` scores it. Loops of 2, 4 and 8 bars are cut from a labelled set at the labelled bar lines (two per piece and length), and each is analysed four ways: clean; "phone" (150 Hz high-pass, 25% reverberation of 0.4 s, pink noise at 20 dB); "noisy" (200 Hz, 40% of 0.7 s, 10 dB); and "phone" with each cut point moved by up to ±50 ms, as loose taps would. The file analysis runs on the same clips for comparison.
+`npm run eval:loops` scores it. Loops of 2, 3, 4 and 8 bars are cut from a labelled set at the labelled bar lines (two per piece and length), and each is analysed four ways: clean; "phone" (150 Hz high-pass, 25% reverberation of 0.4 s, pink noise at 20 dB); "noisy" (200 Hz, 40% of 0.7 s, 10 dB); and "phone" with each cut point moved by up to ±50 ms, as loose taps would. The file analysis runs on the same clips for comparison.
 
 ## Measured
 
@@ -67,3 +67,11 @@ Most key misses are not detection errors a better detector would fix. The refere
 - GuitarSet is solo guitar in 4/4. Loops of other instruments, voices, full bands and loops in 3 are covered only by the small synthetic set.
 - The analysis is in two halves, `loopFeatures` (chromagram and onset envelope) and `analyzeLoopFeatures` (everything after), because of where the time goes. In JavaScriptCore without a JIT, as inside an iOS app, the whole analysis of a 16-second loop recorded at 48 kHz took about 13 s on the same machine: 4.1 s downsampling, 2.7 s chroma, 2.2 s onsets, and 8 ms for tempo, chords, key and numerals together. A host can compute the features natively and run only the second half as script; the companion app does, in about 45 ms in all.
 - Tiling the loop three times triples the signal work. Downsampling once before tiling would cut it, at a small change in the samples next to the seam.
+
+## Amendment: three-bar loops (2026-12-04)
+
+The first version allowed only powers of two (1, 2, 4, 8, 16 bars). A three-bar loop of 4 beats then had no reading of its own: its 12 beats were read as 4 bars of 3, so the tempo could be right while every bar line after the first was wrong. Three bars were added to the list, and `eval:loops` now cuts 3-bar loops as well.
+
+On GuitarSet (phone condition, 360 loops per length) the 3-bar loops' bar starts went from F 30.8% to 86.6% and the right tempo first from 55.3% to 79.2%. The extra readings cost the other lengths a little: 2 bars 84.7% → 80.3% tempo first and 95.2% → 91.0% bars (some read three halves too fast), 4 bars 85.3% → 83.9% and 95.2% → 93.7%; 8 bars unchanged. Over all lengths, tempo first 76.4% → 81.6% and bars 76.8% → 91.1%. A score multiplier below 1 for three-bar readings was tried (0.9, 0.8, 0.75): each step gave back about a point on 2-bar loops for four to five points on 3-bar loops, so none was kept.
+
+Known limit: a 12-beat loop is either 3 bars of 4 or 4 bars of 3, at the same tempo and with the same beat lag, so only the 0.7 weight on readings in 3 separates them and 3 bars of 4 always wins. Four bars of 3/4 now read as 3 bars of 4 (bars F on the synthetic set's 4-bar loops 100% → 87.4%, from its pieces in 3/4); the tempo stays right, and the other reading is in `tempoCandidates`. Telling them apart needs a bar-level cue (accents on the downbeat), which the scoring does not have.

@@ -9,8 +9,8 @@ import { onsetEnvelope, type OnsetEnvelope } from './onset.ts';
 /** Tempi a loop's beat count may imply, in beats per minute. */
 const MIN_BPM = 50;
 const MAX_BPM = 220;
-/** Bar counts and meters a recorded loop is assumed to hold: whole bars, a power of two of them. */
-const BAR_COUNTS = [1, 2, 4, 8, 16] as const;
+/** Bar counts and meters a recorded loop is assumed to hold: whole bars, a power of two of them, or three. */
+const BAR_COUNTS = [1, 2, 3, 4, 8, 16] as const;
 const METERS = [4, 3] as const;
 /** Score multiplier for readings in 3: below 1, a loop is read in 4 unless 3 fits clearly better. */
 const TRIPLE_WEIGHT = 0.7;

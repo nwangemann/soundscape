@@ -1,4 +1,4 @@
-// Score the loop analysis (`analyzeLoop`) on loops cut from a real set: 2, 4 and 8 bars cut at the
+// Score the loop analysis (`analyzeLoop`) on loops cut from a real set: 2, 3, 4 and 8 bars cut at the
 // labelled bar lines, clean and degraded to stand in for a phone microphone, against the file
 // analysis (`analyze`) on the same clips.
 // Usage: npm run eval:loops [-- --set realset/guitarset] [--limit n] [--per-piece n] [--json file]
@@ -33,7 +33,7 @@ const index = JSON.parse(readFileSync(indexPath, 'utf8')) as {
 const pieces = index.pieces.slice(0, values.limit === undefined ? undefined : Number(values.limit));
 const perPiece = Number(values['per-piece']);
 
-const BAR_LENGTHS = [2, 4, 8] as const;
+const BAR_LENGTHS = [2, 3, 4, 8] as const;
 /** Largest error of each tap, in seconds, in the "taps" condition. */
 const TAP_JITTER = 0.05;
 const CONDITIONS = ['clean', 'phone', 'noisy', 'phone, loose taps'] as const;

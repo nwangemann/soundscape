@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Three-bar loops: `analyzeLoop` reads loops of 3 bars as well as 1, 2, 4, 8 and 16, so C G Am in three bars of 4 is no longer read as 4 bars of 3. On GuitarSet (phone) 3-bar loops' bar starts F 30.8% → 86.6%, tempo right first 55.3% → 79.2%; 2-bar loops lose about 4 points on both, 4-bar loops 1.5 ([ADR 0026](docs/adr/0026-loop-analysis.md), amendment). `eval:loops` scores 3-bar loops too.
+
 ## 0.1.0 (2026-12-03)
 
 First public release. Entries are newest first, and each quotes the scores measured when its change landed; later entries supersede earlier numbers.

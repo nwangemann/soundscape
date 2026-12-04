@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeLoop, analyzeLoopFeatures, loopFeatures } from './loop';
+import { chordName } from './spelling';
 
 const RATE = 12000;
 const BPM = 120;
@@ -92,6 +93,19 @@ describe('analyzeLoop', () => {
       }),
     );
     expect(analyzeLoopFeatures(plain)).toEqual(analysis);
+  });
+
+  it('reads three bars of 4 as three bars, not four bars of 3', () => {
+    // C – G – Am, a bar each: 6 seconds at 120 BPM.
+    const three = analyzeLoop({
+      samples: strummed([0, 7, 9], [false, false, true]),
+      sampleRate: RATE,
+    });
+    expect(three.tempo).toBeCloseTo(BPM, 6);
+    expect(three.tempoCandidates[0]).toMatchObject({ beats: 12, bars: 3, beatsPerBar: 4 });
+    expect(three.downbeats).toEqual([0, 2, 4]);
+    // The key is not checked: three bars that never return to C rarely settle it (G major here).
+    expect(three.chords?.map((c) => chordName(c.chord))).toEqual(['C', 'G', 'Am']);
   });
 
   it('returns nothing for empty audio', () => {
