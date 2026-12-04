@@ -1,6 +1,7 @@
 import type { Analysis, Audio, ChordEstimate } from './analysis.ts';
 import { BEAT_DEFAULTS } from './beat.ts';
 import { chromagram, type Chromagram } from './chroma.ts';
+import { ANALYSIS_MAX_RATE, downsample } from './dsp.ts';
 import { trackChords } from './chords.ts';
 import { labelNumerals } from './harmony.ts';
 import { refineKeysWithChords, trackKeys } from './key.ts';
@@ -76,7 +77,9 @@ export interface LoopFeatures {
 }
 
 export function loopFeatures(audio: Audio): LoopFeatures {
-  const tiled = tile(audio);
+  // Down to the analysis rate once, on one copy (the filter wraps across the seam, as it would
+  // between copies); the feature functions then leave the tiled audio's rate alone.
+  const tiled = tile(downsample(audio, ANALYSIS_MAX_RATE, true));
   return {
     length: audio.samples.length / audio.sampleRate,
     chroma: chromagram(tiled),

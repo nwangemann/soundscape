@@ -7,9 +7,11 @@ export const ANALYSIS_MAX_RATE = 12000;
  * Downsample by the smallest whole factor that brings the rate to `maxRate` or below
  * (44.1 kHz → 11 025 Hz, 48 kHz → 12 kHz, 22.05 kHz → 11 025 Hz), with a windowed-sinc
  * low-pass first so higher frequencies do not fold down as aliases. Audio already slow enough
- * is returned unchanged.
+ * is returned unchanged. With `wrap`, the audio is taken as one period of a repeating signal: the
+ * filter reads past each end into the other, as it would in the middle of copies played end to
+ * end; otherwise it reads silence there.
  */
-export function downsample(audio: Audio, maxRate = ANALYSIS_MAX_RATE): Audio {
+export function downsample(audio: Audio, maxRate = ANALYSIS_MAX_RATE, wrap = false): Audio {
   const whole = Math.max(1, Math.ceil(audio.sampleRate / maxRate));
   if (whole === 1) return audio;
 
@@ -22,7 +24,9 @@ export function downsample(audio: Audio, maxRate = ANALYSIS_MAX_RATE): Audio {
     let sum = 0;
     for (let t = 0; t < taps.length; t++) {
       const i = centre + t - half;
-      if (i >= 0 && i < input.length) sum += (input[i] ?? 0) * (taps[t] ?? 0);
+      if (wrap)
+        sum += (input[((i % input.length) + input.length) % input.length] ?? 0) * (taps[t] ?? 0);
+      else if (i >= 0 && i < input.length) sum += (input[i] ?? 0) * (taps[t] ?? 0);
     }
     output[o] = sum;
   }

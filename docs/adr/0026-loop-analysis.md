@@ -66,7 +66,7 @@ Most key misses are not detection errors a better detector would fix. The refere
 - The degradations are stand-ins. They moved the scores by two points at most, which says the pipeline tolerates band-limiting, reverberation and noise at these levels; it does not say what a real phone in a real room does. Recordings from a phone are the next evidence to collect.
 - GuitarSet is solo guitar in 4/4. Loops of other instruments, voices, full bands and loops in 3 are covered only by the small synthetic set.
 - The analysis is in two halves, `loopFeatures` (chromagram and onset envelope) and `analyzeLoopFeatures` (everything after), because of where the time goes. In JavaScriptCore without a JIT, as inside an iOS app, the whole analysis of a 16-second loop recorded at 48 kHz took about 13 s on the same machine: 4.1 s downsampling, 2.7 s chroma, 2.2 s onsets, and 8 ms for tempo, chords, key and numerals together. A host can compute the features natively and run only the second half as script; the companion app does, in about 45 ms in all.
-- Tiling the loop three times triples the signal work. Downsampling once before tiling would cut it, at a small change in the samples next to the seam.
+- Tiling the loop three times tripled the signal work. Since 2026-12-04 `loopFeatures` downsamples one copy, with the low-pass filter wrapping across the seam (`downsample(…, wrap)`), and tiles the result; the chromagram and onset envelope then skip their own downsampling. The middle copy's samples are what the tiled filter gave, so every `eval:loops` score is unchanged; `loopFeatures` on a 16-second loop at 48 kHz takes 192 ms instead of 334 ms in Node.
 
 ## Amendment: three-bar loops (2026-12-04)
 

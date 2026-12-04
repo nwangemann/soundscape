@@ -60,4 +60,19 @@ describe('downsample', () => {
     expect(rms(keep.samples, 200)).toBeCloseTo(Math.SQRT1_2, 2);
     expect(rms(drop.samples, 200)).toBeLessThan(0.01);
   });
+
+  it('reads across the ends when the audio wraps', () => {
+    // A sine of a whole number of periods: wrapped, the first samples match the middle ones.
+    const samples = sine(441, 44100, 1);
+    const plain = downsample({ samples, sampleRate: 44100 }).samples;
+    const wrapped = downsample({ samples, sampleRate: 44100 }, undefined, true).samples;
+    expect(wrapped).toHaveLength(plain.length);
+    const period = 11025 / 441;
+    expect(wrapped[0]).toBeCloseTo(wrapped[period] ?? NaN, 3);
+    expect(Math.abs((plain[0] ?? 0) - (plain[period] ?? 0))).toBeGreaterThan(0.01);
+    expect(wrapped[Math.floor(plain.length / 2)]).toBeCloseTo(
+      plain[Math.floor(plain.length / 2)] ?? NaN,
+      6,
+    );
+  });
 });
