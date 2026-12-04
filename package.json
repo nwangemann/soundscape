@@ -17,6 +17,7 @@
     "testset": "node scripts/render-testset.ts",
     "eval": "node scripts/eval.ts",
     "eval:melody": "node scripts/eval-melody.ts",
+    "eval:loops": "node scripts/eval-loops.ts",
     "docs:check": "node scripts/docs-check.mjs",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run docs:check",
     "prepare": "husky || true",

@@ -7,7 +7,7 @@
 - `src/ui`: the interface: the upload screen, the results header, the chord timeline with its section, key and melody lanes, corrections, the practice tools, the circle of fifths, the explanations panel and export, each described below.
 - `src/testset`: the synthetic test set. Progressions written as data, expanded to exact ground truth, arranged into notes and rendered by a small additive synth. Pure TypeScript like `src/core`, and only used by tests and scripts, never by the app.
 - `src/eval`: scoring. Metrics compare an analysis with the ground truth; analyzers are what gets scored; `melody.ts` scores detected notes and the melody line; `guitarset.ts` reads GuitarSet's JAMS annotations; `fma.ts` reads the hand labels for the Free Music Archive mixes. Used by tests and scripts only.
-- `scripts`: Node scripts. `render-testset.ts` writes the test set to audio; `import-guitarset.ts` converts GuitarSet's annotations to the same ground truth; `import-fma.ts` downloads the FMA mixes, converts them to WAV and turns their labels into ground truth; `eval.ts` scores an analyzer on either set; `eval-melody.ts` scores the melody in Chromium.
+- `scripts`: Node scripts. `render-testset.ts` writes the test set to audio; `import-guitarset.ts` converts GuitarSet's annotations to the same ground truth; `import-fma.ts` downloads the FMA mixes, converts them to WAV and turns their labels into ground truth; `eval.ts` scores an analyzer on either set; `eval-melody.ts` scores the melody in Chromium. `eval-loops.ts` scores `analyzeLoop` on loops cut from a labelled set (`src/eval/loops.ts`), clean and degraded to stand in for a phone microphone (`src/eval/degrade.ts`: high-pass, reverberation, pink noise), beside the file analysis on the same clips.
 
 ## Core modules
 
@@ -24,6 +24,7 @@
 - `onset.ts`: onset strength by spectral flux. 46 ms frames every 12 ms; each frame sums how much each log-magnitude bin rose since the last; a 1 s moving average is removed and the result scaled to unit variance.
 - `beat.ts`: tempo and beat tracking, described below.
 - `chords.ts`: chord detection, described below.
+- `loop.ts`: the analysis of a recorded loop ([ADR 0026](adr/0026-loop-analysis.md)). `analyzeLoop` takes audio that starts on the first beat of a bar, holds whole bars and repeats. It ranks the few tempi the loop's length allows (`tempoCandidates`: 1 to 16 bars of 4 or 3 beats, scored by how the onsets repeat at each beat) instead of searching for one, lays the beats and bars as an even grid from zero, analyses the loop as the middle of three copies so chroma, onsets and chord smoothing read across the seam, and reports one key. It returns chords, key, numerals, tempo, beats, bars and the ranked readings; no cadences or sections. The work is in two halves so a host with fast signal code can do the first itself: `loopFeatures` computes the chromagram and onset envelope (nearly all of the time), and `analyzeLoopFeatures` does the rest from them.
 - `downbeat.ts`: bars and meter from the chroma and the chords, described below.
 - `harmony.ts`: Roman numerals, harmonic function and cadences from the detected keys and chords, described below.
 - `sections.ts`: section detection (the form), described below.

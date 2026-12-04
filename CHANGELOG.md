@@ -4,6 +4,8 @@
 
 First public release. Entries are newest first, and each quotes the scores measured when its change landed; later entries supersede earlier numbers.
 
+- Loop analysis ([ADR 0026](docs/adr/0026-loop-analysis.md)): `analyzeLoop()` in `src/core/loop.ts` analyses a recorded loop of whole bars, taking tempo and bars from the loop's length and reading across the seam. `npm run eval:loops` scores it on 2, 4 and 8-bar loops cut from GuitarSet, clean and degraded to stand in for a phone microphone: on the phone condition, chords 74.7% major/minor, tempo right at the first reading 84.9% (one of the first two 96.4%; the file analysis gets 65.1% on the same clips), bar starts F 95.2% (file 31.4%), key exact or closely related 80.9% (91.0% at 8 bars, 78.7% at 2). It is split into `loopFeatures` (signal) and `analyzeLoopFeatures` (theory) so a native host can compute the features itself. Not used by the web app.
+
 - Published as a static site on GitHub Pages by a deploy workflow; the build takes its base path from `BASE_PATH`. The page gains a footer linking to the source, and social-preview metadata.
 
 - Teaching cards: each explanation (except the home key) has a "Why this works" disclosure with a short lesson on the idea behind it, such as why V7 to I sounds like a full stop or what a move to the relative minor does, and an example progression shown as chord names over Roman numerals. "Hear it" plays the example on its own (a chord per bar at 90 BPM, pausing the song; press again to stop), and "Hear it in the song" jumps to the place the explanation is about and plays it there.
