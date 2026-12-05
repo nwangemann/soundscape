@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Beat phase ([ADR 0027](docs/adr/0027-beat-phase.md)): after tracking, the beats move half a beat when the harmony changes between them rather than on them, so strumming that accents the "and" no longer drags the beats, bars and click onto it. GuitarSet beat F 62.5% → 68.4% (takes half a beat off 36 → 24), downbeat F 48.4% → 54.5%; synthetic beat F 94.0% → 99.9%, downbeat F 93.8% → 99.5% (the A minor waltz now on the beat). `analyze()` downsamples the audio once instead of in each step, so the extra step costs no time (1.8 s per 4-minute song).
+
 - The evaluation sorts beats by level and phase: on the beat, half a beat off, or at ×2, ×1/2, ×3/2 or ×2/3 the tempo (`scoreBeatLevel` in `src/eval/metrics.ts`), with counts per style and the beat F each piece would score at its best level and phase. On GuitarSet: beat F 62.5%, 84.7% at the best level and phase; 96 takes on the beat, 36 half a beat off, 14 at ×3/2, 12 at ×1/2, 19 other. Synthetic: 94.0% / 99.9%, the A minor waltz off-beat. No detection change.
 
 - The chord editor spells roots as the timeline spells chords: by their numeral in the key at that chord, so C major offers Eb, Ab and Bb (bIII, bVI, bVII) and F# (#IV), not D#, G#, A# and Gb. The editor's summary names the detected chord the same way. `rootFlats` in `src/core/spelling.ts` holds the rule, which the Loop app's chord picker uses too.

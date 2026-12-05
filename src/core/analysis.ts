@@ -11,7 +11,9 @@ import {
 } from './harmony.ts';
 import { estimateTempo, tempoFromBeats, trackBeats } from './beat.ts';
 import { refineKeysWithChords, trackKeys } from './key.ts';
+import { downsample } from './dsp.ts';
 import { onsetEnvelope } from './onset.ts';
+import { correctBeatPhase } from './phase.ts';
 import { noteChromagram, type Score } from './notes.ts';
 import { findSections, snapToDownbeats } from './sections.ts';
 import type { Mode } from './mode.ts';
@@ -113,14 +115,17 @@ export interface AnalyzeOptions {
 }
 
 /** Analyse a recording: key, chords with Roman numerals and cadences, tempo and beats, and the form. */
-export function analyze(audio: Audio, options: AnalyzeOptions = {}): Analysis {
+export function analyze(input: Audio, options: AnalyzeOptions = {}): Analysis {
   const report = reporter(options);
+  // Every step works at the analysis rate; bringing the audio down once makes theirs a no-op.
+  const audio = downsample(input);
   const chroma = chromagram(audio);
   report('chroma');
   const onsets = onsetEnvelope(audio);
   report('onsets');
   const rough = estimateTempo(onsets);
-  const beats = rough === undefined ? [] : trackBeats(onsets, rough);
+  // The tracker follows the strongest onsets, which can be the "and"; the harmony picks the phase.
+  const beats = rough === undefined ? [] : correctBeatPhase(audio, trackBeats(onsets, rough)).beats;
   const tempo = tempoFromBeats(beats) ?? rough;
   report('beats');
   return analyzeChroma(chroma, beats, tempo, report);
