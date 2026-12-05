@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-04)
 
 - Compound feel ([ADR 0028](docs/adr/0028-compound-feel.md)): songs in 12/8 or with a triplet feel are no longer read at one and a half times their tempo. After tracking, when the onsets accent every third half-beat, the beats are joined into the dotted beat. GuitarSet tempo within 4% 79.4% → 86.7% (singer-songwriter 52.8% → 88.9%), beat F 68.4% → 71.8%, downbeat F 54.5% → 58.6%; takes at three halves of the tempo 14 → 1. The synthetic set gains two 12/8 pieces, both now on the beat (beat F 99.8%, tempo 100% over 19 pieces).
 
