@@ -44,6 +44,34 @@ With `analyze()` (`npm run eval`): GuitarSet beat F 62.5% → 68.4% (right 96 �
 
 ## Consequences
 
-- The phase decision is per take: a take that slips between beat and "and" partway through is not fixed (Phase 4 looks at those separately).
+- The phase decision is per take: a take that slips between beat and "and" partway through is not fixed (see the amendment below).
 - The remaining 24 off-beat takes are mostly bossa nova and jazz, where the harmony itself moves on or near the "and". A model of the style's rhythm pattern would be needed to go further.
 - About one more pass of FFTs over the file; see `docs/architecture.md` for the speed.
+
+## Amendment: swing and beats that slip (2026-12-04)
+
+With the phase step in place, 56 GuitarSet takes at the right tempo still score under 90%. Their phase against the reference, take by take and through each take, falls into two groups:
+
+- **Slips.** About 15 takes, mostly funk, bossa nova and rock, sit on the beat for part of the take and on the "and" for the rest. The tracker steps a beat and a half (or half a beat) once and carries on at the new phase.
+- **A steady third of a beat.** The jazz takes and two singer-songwriter takes sit 0.33–0.40 of a beat early throughout: on the swung "and", or the last note of a triplet.
+
+What was tried, scored as beat F with the phase step (GuitarSet 68.4%, synthetic 93.3% over all 21 pieces):
+
+| Change                                                                     |          GuitarSet |          Synthetic | Tempo ramps (one pass: 100, 92, 79, 63) |
+| -------------------------------------------------------------------------- | -----------------: | -----------------: | --------------------------------------- |
+| Tracker tightness 300 / 1000 / 3000 (default 100)                          | 72.4 / 73.3 / 73.9 | 93.1 / 93.0 / 92.5 | at 1000: 71, 56, 53, 21                 |
+| Second tracking pass at a local tempo (median of 17 beats), tightness 1000 |              62.6¹ |              88.2¹ | 100, 91, 80, 63                         |
+| The same with the median over 65 or 129 beats                              |         64.3–64.6¹ |              88.2¹ | 99, 52, 18, 18 (129 beats)              |
+| Harmony evidence in sliding windows of 8, 16 or 32 beats, half-beat flips  |          66.3–68.4 |          92.8–93.3 | —                                       |
+| Harmony evidence at offsets of ⅙ to ⅚ of a beat, best offset per take      |          61.8–64.7 |          79.0–93.2 | —                                       |
+| Onset strength a third of a beat after the beat against two thirds         |          56.9–68.9 |          31.4–64.7 | —                                       |
+
+¹ Before the phase step (one pass: 62.5% and 88.6%).
+
+The tempo ramps are click-track chords on every beat with an eighth note between, over 96 beats: 100 → 120, 120 → 90, 90 → 130 and 80 → 140 BPM.
+
+- **Holding the tempo fixes slips only because GuitarSet is played to a click.** A tighter tracker gains 5 points on GuitarSet, but a song that speeds up from 100 to 120 BPM drops from 100% to 71%, and every setting that gained on GuitarSet lost more on the ramps; following a local tempo kept the ramps but gained nothing. Neither scored set has a song whose tempo moves, so the tightness stays at 100.
+- **The harmony is too sparse to place a third of a beat, or to decide over a few bars.** In short windows the evidence is mostly noise, and swung jazz changes chords on the beat, the same as at a third of a beat away.
+- **The swing onset pattern tells the two jazz groups apart** (strong onsets a third of a beat after a beat on the swung "and", two thirds after on the beat), but triplet arpeggios, waltzes and shuffles show the same pattern, so on the synthetic set it moves beats that were right.
+
+Detection is unchanged. Fixing these needs a tracker that knows the style's rhythm, or a labelled set with tempo changes that a tighter, tempo-following tracker could be tuned on.
