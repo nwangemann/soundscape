@@ -86,26 +86,35 @@ export function shiftHalfBeat(beats: readonly number[], duration: number): numbe
  * √(nEven·nOdd / (nEven + nOdd)). 0 for a constant series.
  */
 export function onBeatLead(series: readonly number[]): number {
+  return groupLead(series, (i) => i % 2 === 0);
+}
+
+/**
+ * Z-score the series, then the mean of the points `inGroup` picks minus the mean of the rest,
+ * times √(nIn·nOut / (nIn + nOut)): a t-like statistic. 0 for a constant series or an empty side.
+ */
+export function groupLead(series: readonly number[], inGroup: (index: number) => boolean): number {
   const n = series.length;
   if (n < 2) return 0;
   const mean = series.reduce((a, b) => a + b, 0) / n;
   const sd = Math.sqrt(series.reduce((a, b) => a + (b - mean) ** 2, 0) / n);
   if (!(sd > 1e-12)) return 0;
-  let sumOn = 0;
-  let sumOff = 0;
-  let nOn = 0;
-  let nOff = 0;
+  let sumIn = 0;
+  let sumOut = 0;
+  let nIn = 0;
+  let nOut = 0;
   series.forEach((v, i) => {
     const z = (v - mean) / sd;
-    if (i % 2 === 0) {
-      sumOn += z;
-      nOn++;
+    if (inGroup(i)) {
+      sumIn += z;
+      nIn++;
     } else {
-      sumOff += z;
-      nOff++;
+      sumOut += z;
+      nOut++;
     }
   });
-  return (sumOn / nOn - sumOff / nOff) * Math.sqrt((nOn * nOff) / (nOn + nOff));
+  if (nIn === 0 || nOut === 0) return 0;
+  return (sumIn / nIn - sumOut / nOut) * Math.sqrt((nIn * nOut) / (nIn + nOut));
 }
 
 /** Short-frame chroma over all notes and over the bass, from one pass of FFTs. */

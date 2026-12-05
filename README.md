@@ -35,8 +35,8 @@ The detectors (key profiles, chroma, chord templates, beat tracking, section fin
 | Key, exact or closely related            | 99.7%         | 90.3%     |
 | Chords, major/minor recall               | 97.9%         | 72.8%     |
 | Roman numerals                           | 98.7%         | 63.2%     |
-| Tempo within 4%                          | 100%          | 79.4%     |
-| Downbeats (F-measure)                    | 93.8%         | 48.4%     |
+| Tempo within 4%                          | 100%          | 86.7%     |
+| Downbeats (F-measure)                    | 99.3%         | 58.6%     |
 | Melody notes (F-measure, 180 solo takes) | 89.2%         | 81.8%     |
 
 A four-minute song analyses in under two seconds on a laptop.
@@ -45,7 +45,7 @@ Known limits, stated plainly:
 
 - Real recordings are harder than synthetic ones. About a quarter of chord time on solo guitar is wrong, which is why the app shades uncertain chords and makes every chord correctable.
 - Bars depend on the beats. On real recordings about half the bar starts are right (nearly nine in ten where the beats are right); the app says when bars are a guess and lets you set them.
-- Triplet-feel songs are often read at one and a half times their tempo; jazz and funk chords score lower than rock and pop.
+- Fast jazz is often read at half its tempo, and a waltz with an accent every third eighth note could be read as 6/8; jazz and funk chords score lower than rock and pop.
 - Dense full-band mixes have not been scored yet: five Creative Commons mixes are set up for evaluation and await hand labels.
 - The melody lane needs graphics acceleration (WebGL) and works best on one instrument or a clear lead.
 

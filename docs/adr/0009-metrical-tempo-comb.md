@@ -40,3 +40,5 @@ The weights come from a sweep over both sets: half and double weights 0–1, a q
 - Keeping the 120 BPM prior with the comb scored 128–138, mostly from more half-tempo reads.
 
 Telling compound from simple metre needs more than a periodicity score: the onset pattern within the beat, or the chord rhythm. That work is still open.
+
+Update (2026-12-04): [ADR 0028](0028-compound-feel.md) handles the triplet-feel reads after beat tracking, from the onset accents inside the beat; the comb is unchanged.

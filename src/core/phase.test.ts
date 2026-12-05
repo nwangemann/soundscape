@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from '../testset/synth';
-import { correctBeatPhase, halfBeatGrid, onBeatLead, shiftHalfBeat } from './phase';
+import { correctBeatPhase, groupLead, halfBeatGrid, onBeatLead, shiftHalfBeat } from './phase';
 
 const RATE = 22050;
 const PERIOD = 0.5;
@@ -61,6 +61,18 @@ describe('onBeatLead', () => {
 
   it('is 0 for a constant series', () => {
     expect(onBeatLead([3, 3, 3, 3])).toBe(0);
+  });
+});
+
+describe('groupLead', () => {
+  it('scores the picked points against the rest', () => {
+    const series = Array.from({ length: 30 }, (_, i) => (i % 3 === 1 ? 1 : 0));
+    expect(groupLead(series, (i) => i % 3 === 1)).toBeGreaterThan(3);
+    expect(groupLead(series, (i) => i % 3 === 0)).toBeLessThan(0);
+  });
+
+  it('is 0 when one side is empty', () => {
+    expect(groupLead([1, 2, 3], () => true)).toBe(0);
   });
 });
 

@@ -14,6 +14,7 @@ import { refineKeysWithChords, trackKeys } from './key.ts';
 import { downsample } from './dsp.ts';
 import { onsetEnvelope } from './onset.ts';
 import { correctBeatPhase } from './phase.ts';
+import { correctCompoundBeat } from './compound.ts';
 import { noteChromagram, type Score } from './notes.ts';
 import { findSections, snapToDownbeats } from './sections.ts';
 import type { Mode } from './mode.ts';
@@ -125,7 +126,10 @@ export function analyze(input: Audio, options: AnalyzeOptions = {}): Analysis {
   report('onsets');
   const rough = estimateTempo(onsets);
   // The tracker follows the strongest onsets, which can be the "and"; the harmony picks the phase.
-  const beats = rough === undefined ? [] : correctBeatPhase(audio, trackBeats(onsets, rough)).beats;
+  // A compound beat read as two in its place is then put back together from its accents.
+  const phased =
+    rough === undefined ? [] : correctBeatPhase(audio, trackBeats(onsets, rough)).beats;
+  const beats = correctCompoundBeat(onsets, phased).beats;
   const tempo = tempoFromBeats(beats) ?? rough;
   report('beats');
   return analyzeChroma(chroma, beats, tempo, report);

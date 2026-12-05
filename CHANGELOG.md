@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compound feel ([ADR 0028](docs/adr/0028-compound-feel.md)): songs in 12/8 or with a triplet feel are no longer read at one and a half times their tempo. After tracking, when the onsets accent every third half-beat, the beats are joined into the dotted beat. GuitarSet tempo within 4% 79.4% → 86.7% (singer-songwriter 52.8% → 88.9%), beat F 68.4% → 71.8%, downbeat F 54.5% → 58.6%; takes at three halves of the tempo 14 → 1. The synthetic set gains two 12/8 pieces, both now on the beat (beat F 99.8%, tempo 100% over 19 pieces).
+
 - Beat slips and swing investigated, no detection change: a tighter beat tracker would lift GuitarSet beat F to 73% but loses 26 to 42 points on songs that speed up or slow down, and harmony and onset cues cannot place the swung beat without moving right beats elsewhere ([ADR 0027](docs/adr/0027-beat-phase.md#amendment-swing-and-beats-that-slip-2026-12-04)).
 
 - Beat phase ([ADR 0027](docs/adr/0027-beat-phase.md)): after tracking, the beats move half a beat when the harmony changes between them rather than on them, so strumming that accents the "and" no longer drags the beats, bars and click onto it. GuitarSet beat F 62.5% → 68.4% (takes half a beat off 36 → 24), downbeat F 48.4% → 54.5%; synthetic beat F 94.0% → 99.9%, downbeat F 93.8% → 99.5% (the A minor waltz now on the beat). `analyze()` downsamples the audio once instead of in each step, so the extra step costs no time (1.8 s per 4-minute song).
