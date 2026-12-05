@@ -7,10 +7,12 @@ import { parseArgs } from 'node:util';
 import type { Audio } from '../src/core/analysis.ts';
 import { ANALYZERS, type AnalyzerName } from '../src/eval/analyzers.ts';
 import {
+  BEAT_LEVELS,
   CONFIDENCE_EDGES,
   scorePiece,
   summarize,
   TEMPO_TOLERANCE,
+  type BeatLevel,
   type ConfidenceBin,
   type PieceScore,
   type Summary,
@@ -86,6 +88,23 @@ for (const entry of index.pieces) {
   });
 }
 
+/** Short names for the beat levels in the table and summary. */
+const LEVEL_NAMES: Record<BeatLevel, string> = {
+  right: 'right',
+  offbeat: 'off-beat',
+  double: '×2',
+  half: '×1/2',
+  threeHalves: '×3/2',
+  twoThirds: '×2/3',
+  other: 'other',
+};
+
+/** "right 76, off-beat 47, ×3/2 14", leaving out levels no piece is at. */
+const describeLevels = (levels: Readonly<Record<BeatLevel, number>>) =>
+  BEAT_LEVELS.filter((level) => levels[level] > 0)
+    .map((level) => `${LEVEL_NAMES[level]} ${levels[level]}`)
+    .join(', ');
+
 const widthId = Math.max(...rows.map((r) => r.id.length), 5);
 const header = [
   pad('piece', widthId),
@@ -98,6 +117,7 @@ const header = [
   padLeft('bpm', 7),
   padLeft('err', 7),
   padLeft('beatF', 7),
+  padLeft('level', 11),
   padLeft('dbF', 7),
   padLeft('bar', 4),
   padLeft('sec3', 7),
@@ -119,6 +139,7 @@ for (const { id, score, analysisSeconds } of rows) {
       padLeft(score.tempo ? score.tempo.estimate.toFixed(1) : '—', 7),
       padLeft(score.tempo ? percent(score.tempo.error) : '—', 7),
       padLeft(percent(score.beats?.fMeasure), 7),
+      padLeft(score.beatLevel ? LEVEL_NAMES[score.beatLevel.level] : '—', 11),
       padLeft(percent(score.downbeats?.fMeasure), 7),
       padLeft(score.meter ? String(score.meter.estimate) : '—', 4),
       padLeft(percent(score.sections?.boundaryF[1]), 7),
@@ -133,7 +154,7 @@ const describe = (summary: Summary) =>
     `chords MajMin ${percent(summary.chords?.majMin)}, root ${percent(summary.chords?.root)}`,
     `numerals ${percent(summary.numerals?.accuracy)}, cadence F ${percent(summary.cadences?.fMeasure)} (P ${percent(summary.cadences?.precision)}, R ${percent(summary.cadences?.recall)}, ${summary.cadences?.reference ?? 0} cadences)`,
     `tempo within ${TEMPO_TOLERANCE * 100}% ${percent(summary.tempo?.correct)} (any octave ${percent(summary.tempo?.correctAnyOctave)}), mean error ${percent(summary.tempo?.meanError)} over ${summary.tempo?.pieces ?? 0} pieces with an audible beat`,
-    `beat F ${percent(summary.beats?.fMeasure)}`,
+    `beat F ${percent(summary.beats?.fMeasure)}${summary.beats ? ` (at the best level and phase ${percent(summary.beats.fAnyLevel)}; ${describeLevels(summary.beats.levels)})` : ''}`,
     ...(summary.downbeats
       ? [
           `downbeat F ${percent(summary.downbeats.fMeasure)} · meter ${percent(summary.meter?.correct)} over ${summary.meter?.pieces ?? 0} pieces at the right tempo`,

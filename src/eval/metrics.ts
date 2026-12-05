@@ -409,6 +409,89 @@ export function scoreBeats(reference: readonly number[], estimate: readonly numb
   return { precision, recall, fMeasure };
 }
 
+/**
+ * How detected beats relate to the reference: on it, between its beats ("offbeat"), or at another
+ * metrical level. `double` is twice the tempo, `half` half of it (either phase), `threeHalves` three
+ * beats in the time of two (a triplet feel counted in twos), `twoThirds` two in the time of three.
+ * `other` when no level reaches half the beats.
+ */
+export type BeatLevel =
+  'right' | 'offbeat' | 'double' | 'half' | 'threeHalves' | 'twoThirds' | 'other';
+
+export const BEAT_LEVELS: readonly BeatLevel[] = [
+  'right',
+  'offbeat',
+  'double',
+  'half',
+  'threeHalves',
+  'twoThirds',
+  'other',
+];
+
+export interface BeatLevelScore {
+  readonly level: BeatLevel;
+  /** Beat F against the reference moved to that level and phase: high when only the level is wrong. */
+  readonly fAnyLevel: number;
+}
+
+/**
+ * Reference beat times at fractional beat positions, from `start` in steps of `step` beats, linearly
+ * interpolated between the reference beats (so a reference with a drifting tempo stays aligned).
+ */
+function beatsAt(reference: readonly number[], start: number, step: number): number[] {
+  const times: number[] = [];
+  for (let position = start; position <= reference.length - 1 + 1e-9; position += step) {
+    const i = Math.min(Math.floor(position), reference.length - 2);
+    const f = position - i;
+    times.push((reference[i] ?? 0) * (1 - f) + (reference[i + 1] ?? 0) * f);
+  }
+  return times;
+}
+
+/** How far, as a log ratio, the detected beat spacing may be from a level's (about ±15%). */
+const LEVEL_SPACING_TOLERANCE = 0.15;
+
+function medianInterval(times: readonly number[]): number {
+  const gaps = times.slice(1).map((t, i) => t - (times[i] ?? 0));
+  gaps.sort((a, b) => a - b);
+  return gaps[gaps.length >> 1] ?? Number.NaN;
+}
+
+/**
+ * Score the beats against the reference at each metrical level and phase whose spacing matches
+ * the detected beats', and name the level that fits best (ties go to `right`, then in
+ * `BEAT_LEVELS` order). A level must reach F 0.5 to be named.
+ */
+export function scoreBeatLevel(
+  reference: readonly number[],
+  estimate: readonly number[],
+): BeatLevelScore {
+  if (reference.length < 2) return { level: 'other', fAnyLevel: 0 };
+  const variants: readonly (readonly [BeatLevel, number, number])[] = [
+    ['right', 0, 1],
+    ['offbeat', 0.5, 1],
+    ['double', 0, 0.5],
+    ['half', 0, 2],
+    ['half', 1, 2],
+    ['threeHalves', 0, 2 / 3],
+    ['threeHalves', 1 / 3, 2 / 3],
+    ['twoThirds', 0, 1.5],
+    ['twoThirds', 0.5, 1.5],
+    ['twoThirds', 1, 1.5],
+  ];
+  // Only levels whose beat spacing matches the detected beats' are tried, so a tracker that slips
+  // between beat and offbeat at the right tempo is not read as double tempo.
+  const ratio = medianInterval(estimate) / medianInterval(reference);
+  let best: BeatLevelScore = { level: 'other', fAnyLevel: 0 };
+  for (const [level, start, step] of variants) {
+    if (Math.abs(Math.log(ratio / step)) > LEVEL_SPACING_TOLERANCE) continue;
+    const target = level === 'right' ? reference : beatsAt(reference, start, step);
+    const f = scoreBeats(target, estimate).fMeasure;
+    if (f > best.fAnyLevel) best = { level, fAnyLevel: f };
+  }
+  return best.fAnyLevel >= 0.5 ? best : { level: 'other', fAnyLevel: best.fAnyLevel };
+}
+
 // ---------- Sections ----------
 
 /** Boundary tolerances in seconds: a tight one (a beat or so) and the usual loose one. */
@@ -504,6 +587,8 @@ export interface PieceScore {
   readonly cadences?: CadenceScore;
   readonly tempo?: TempoScore;
   readonly beats?: BeatScore;
+  /** Which metrical level and phase the beats sit at; scored wherever `beats` is. */
+  readonly beatLevel?: BeatLevelScore;
   /** Bar starts, matched as beats are. */
   readonly downbeats?: BeatScore;
   /** Beats per bar; scored only where the tempo is right, since at double tempo it means something else. */
@@ -534,7 +619,10 @@ export function scorePiece(truth: GroundTruth, analysis: Analysis): PieceScore {
     ...(tempo && { tempo }),
     ...(truth.beatAudible &&
       truth.beats.length > 0 &&
-      analysis.beats !== undefined && { beats: scoreBeats(truth.beats, analysis.beats) }),
+      analysis.beats !== undefined && {
+        beats: scoreBeats(truth.beats, analysis.beats),
+        beatLevel: scoreBeatLevel(truth.beats, analysis.beats),
+      }),
     ...(bars &&
       analysis.downbeats !== undefined && {
         downbeats: scoreBeats(truth.downbeats, analysis.downbeats),
@@ -584,7 +672,14 @@ export interface Summary {
     /** Pieces scored for tempo: those with an audible beat. */
     readonly pieces: number;
   };
-  readonly beats?: { readonly fMeasure: number; readonly pieces: number };
+  readonly beats?: {
+    readonly fMeasure: number;
+    /** Mean beat F at the best level and phase per piece (an upper bound for level and phase fixes). */
+    readonly fAnyLevel: number;
+    /** Pieces per beat level. */
+    readonly levels: Readonly<Record<BeatLevel, number>>;
+    readonly pieces: number;
+  };
   /** Mean downbeat F over the pieces scored for downbeats. */
   readonly downbeats?: { readonly fMeasure: number; readonly pieces: number };
   /** Share of pieces with the right beats per bar, over those at the right tempo. */
@@ -641,6 +736,10 @@ export function summarize(scores: readonly PieceScore[]): Summary {
   const cadences = all((s) => s.cadences);
   const tempos = scores.flatMap((s) => (s.tempo ? [s.tempo] : []));
   const beats = scores.flatMap((s) => (s.beats ? [s.beats] : []));
+  const beatLevels = scores.flatMap((s) => (s.beatLevel ? [s.beatLevel] : []));
+  const levels = Object.fromEntries(
+    BEAT_LEVELS.map((level) => [level, beatLevels.filter((b) => b.level === level).length]),
+  ) as Record<BeatLevel, number>;
   const downbeats = scores.flatMap((s) => (s.downbeats ? [s.downbeats] : []));
   const meters = scores.flatMap((s) => (s.meter ? [s.meter] : []));
   const sections = scores.flatMap((s) => (s.sections ? [s.sections] : []));
@@ -700,7 +799,12 @@ export function summarize(scores: readonly PieceScore[]): Summary {
       },
     }),
     ...(beats.length > 0 && {
-      beats: { fMeasure: mean(beats, (b) => b.fMeasure), pieces: beats.length },
+      beats: {
+        fMeasure: mean(beats, (b) => b.fMeasure),
+        fAnyLevel: beatLevels.length > 0 ? mean(beatLevels, (b) => b.fAnyLevel) : 0,
+        levels,
+        pieces: beats.length,
+      },
     }),
     ...(downbeats.length > 0 && {
       downbeats: { fMeasure: mean(downbeats, (b) => b.fMeasure), pieces: downbeats.length },

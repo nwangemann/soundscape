@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The evaluation sorts beats by level and phase: on the beat, half a beat off, or at ×2, ×1/2, ×3/2 or ×2/3 the tempo (`scoreBeatLevel` in `src/eval/metrics.ts`), with counts per style and the beat F each piece would score at its best level and phase. On GuitarSet: beat F 62.5%, 84.7% at the best level and phase; 96 takes on the beat, 36 half a beat off, 14 at ×3/2, 12 at ×1/2, 19 other. Synthetic: 94.0% / 99.9%, the A minor waltz off-beat. No detection change.
+
 - The chord editor spells roots as the timeline spells chords: by their numeral in the key at that chord, so C major offers Eb, Ab and Bb (bIII, bVI, bVII) and F# (#IV), not D#, G#, A# and Gb. The editor's summary names the detected chord the same way. `rootFlats` in `src/core/spelling.ts` holds the rule, which the Loop app's chord picker uses too.
 
 - Loop features downsample once: `loopFeatures` brings one copy of the loop down to the analysis rate (the filter wrapping across the seam) and tiles that, instead of downsampling the three copies twice. Scores unchanged on `eval:loops`; 334 ms → 192 ms for a 16-second loop in Node.

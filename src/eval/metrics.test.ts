@@ -12,6 +12,7 @@ import {
   scoreKeys,
   scorePiece,
   scoreBeats,
+  scoreBeatLevel,
   scoreCadences,
   scoreNumerals,
   referenceNumerals,
@@ -224,6 +225,54 @@ describe('scoreBeats', () => {
   });
 });
 
+/** Beats every `step` seconds from `start`, up to 17 s. */
+const grid = (start: number, step: number) =>
+  Array.from({ length: Math.floor(16 / step) + 1 }, (_, i) => start + step * i).filter(
+    (t) => t <= 17,
+  );
+
+describe('scoreBeatLevel', () => {
+  // 33 beats at 0.5 s, from 1 s.
+  const reference = Array.from({ length: 33 }, (_, i) => 1 + 0.5 * i);
+  it('names the level and phase the beats sit at', () => {
+    expect(scoreBeatLevel(reference, reference)).toEqual({ level: 'right', fAnyLevel: 1 });
+    expect(scoreBeatLevel(reference, grid(1.25, 0.5)).level).toBe('offbeat');
+    expect(scoreBeatLevel(reference, grid(1, 0.25)).level).toBe('double');
+    expect(scoreBeatLevel(reference, grid(1, 1)).level).toBe('half');
+    expect(scoreBeatLevel(reference, grid(1.5, 1)).level).toBe('half');
+    expect(scoreBeatLevel(reference, grid(1, 1 / 3)).level).toBe('threeHalves');
+    expect(scoreBeatLevel(reference, grid(1.5, 0.75)).level).toBe('twoThirds');
+  });
+
+  it('scores the best level as if it were right', () => {
+    const offbeat = scoreBeatLevel(reference, grid(1.25, 0.5));
+    expect(offbeat.fAnyLevel).toBeGreaterThan(0.95);
+    expect(scoreBeats(reference, grid(1.25, 0.5)).fMeasure).toBe(0);
+  });
+
+  it('follows a reference whose tempo drifts', () => {
+    const drifting = reference.map((t, i) => t + 0.002 * i * i);
+    const between = drifting.slice(1).map((t, i) => ((drifting[i] ?? 0) + t) / 2);
+    expect(scoreBeatLevel(drifting, between).level).toBe('offbeat');
+  });
+
+  it('calls scattered beats other', () => {
+    const scattered = [1.2, 3.9, 7.33, 11.1, 15.6];
+    expect(scoreBeatLevel(reference, scattered).level).toBe('other');
+    expect(scoreBeatLevel([1], [1]).level).toBe('other');
+  });
+
+  it('reads a tracker that slips off the beat halfway as neither double nor right', () => {
+    const slipping = [
+      ...grid(1, 0.5).filter((t) => t < 9),
+      ...grid(9.25, 0.5).filter((t) => t < 17),
+    ];
+    const score = scoreBeatLevel(reference, slipping);
+    expect(score.level).not.toBe('double');
+    expect(score.fAnyLevel).toBeCloseTo(0.5, 1);
+  });
+});
+
 describe('downbeats and meter', () => {
   const truth = expandPiece({
     id: 't',
@@ -306,7 +355,8 @@ describe('analyzers', () => {
       meanError: 0,
       pieces: audible,
     });
-    expect(summary.beats).toEqual({ fMeasure: 1, pieces: audible });
+    expect(summary.beats).toMatchObject({ fMeasure: 1, fAnyLevel: 1, pieces: audible });
+    expect(summary.beats?.levels.right).toBe(audible);
     expect(summary.downbeats).toEqual({ fMeasure: 1, pieces: audible });
     expect(summary.meter).toEqual({ correct: 1, pieces: audible });
   });
