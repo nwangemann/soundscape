@@ -21,8 +21,8 @@ import {
   barLines,
   blockIndexAt,
   cadenceMarks,
-  chordName,
-  flatsAt,
+  editorChordName,
+  editorRootNames,
   focusMove,
   formatClock,
   layoutBlocks,
@@ -227,13 +227,13 @@ export function ChordTimeline({
 
   const selectedBlock = selected === undefined ? undefined : blocks[selected];
   const selectedChord = selected === undefined ? undefined : chords[selected];
-  const flats = selectedBlock ? flatsAt(analysis.keys, selectedBlock.start) : false;
+  const editorTime = selectedBlock ? (selectedBlock.start + selectedBlock.end) / 2 : 0;
   const summary =
     selectedBlock && selected !== undefined
       ? editSummary(
           selectedBlock,
           formatClock(selectedBlock.start),
-          chordName(detected[selected]?.chord ?? null, flats),
+          editorChordName(detected[selected]?.chord ?? null, analysis.keys, editorTime),
         )
       : '';
 
@@ -483,7 +483,7 @@ export function ChordTimeline({
               key={selected}
               block={selectedBlock}
               chord={selectedChord?.chord ?? null}
-              flats={flats}
+              rootNames={editorRootNames(analysis.keys, editorTime)}
               onApply={(chord) => onCorrect({ kind: 'set', index: selected, chord })}
               onReset={() => onCorrect({ kind: 'reset', index: selected })}
               onBarStart={

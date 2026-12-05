@@ -6,14 +6,14 @@ import {
   editorValue,
   type EditorQuality,
 } from './corrections.ts';
-import { chordLabelKey, chordName, formatClock, type ChordBlock } from './timeline.ts';
+import { chordLabelKey, formatClock, type ChordBlock } from './timeline.ts';
 
 interface ChordEditorProps {
   readonly block: ChordBlock;
   /** The chord as it stands now (corrected or detected). */
   readonly chord: Chord | null;
-  /** Whether roots are spelled with flats in the key here. */
-  readonly flats: boolean;
+  /** The twelve roots' names, C first, spelled for the key here (`editorRootNames`). */
+  readonly rootNames: readonly string[];
   readonly onApply: (chord: Chord | null) => void;
   readonly onReset: () => void;
   /** Start a bar at this chord; absent when there are no beats to place bars on. */
@@ -31,7 +31,7 @@ const ROOTS = Array.from({ length: 12 }, (_, root) => root);
 export function ChordEditor({
   block,
   chord,
-  flats,
+  rootNames,
   onApply,
   onReset,
   onBarStart,
@@ -74,7 +74,7 @@ export function ChordEditor({
         >
           {ROOTS.map((r) => (
             <option key={r} value={r}>
-              {chordName({ root: r, quality: 'maj' }, flats)}
+              {rootNames[r]}
             </option>
           ))}
         </select>

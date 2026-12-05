@@ -7,6 +7,8 @@ import {
   blockIndexAt,
   cadenceMarks,
   chordName,
+  editorChordName,
+  editorRootNames,
   flatsAt,
   focusMove,
   formatClock,
@@ -82,6 +84,51 @@ describe('flatsAt', () => {
     expect(flatsAt(keys, 15)).toBe(true);
     expect(flatsAt(keys, 25)).toBe(true);
     expect(flatsAt(undefined, 0)).toBe(false);
+  });
+});
+
+describe('editorRootNames', () => {
+  const keys = [
+    { start: 0, end: 10, tonic: 0, mode: 'major' as const },
+    { start: 10, end: 20, tonic: 9, mode: 'minor' as const },
+  ];
+
+  it('spells each root by its numeral in the key at the time, as the timeline spells chords', () => {
+    expect(editorRootNames(keys, 5)).toEqual([
+      'C',
+      'Db',
+      'D',
+      'Eb',
+      'E',
+      'F',
+      'F#',
+      'G',
+      'Ab',
+      'A',
+      'Bb',
+      'B',
+    ]);
+    expect(editorRootNames(keys, 15)).toEqual([
+      'C',
+      'C#',
+      'D',
+      'D#',
+      'E',
+      'F',
+      'F#',
+      'G',
+      'G#',
+      'A',
+      'Bb',
+      'B',
+    ]);
+    expect(editorRootNames(undefined, 0)[3]).toBe('D#');
+  });
+
+  it('names a chord the same way, whatever its quality', () => {
+    expect(editorChordName({ root: 3, quality: 'min7' }, keys, 5)).toBe('Ebm7');
+    expect(editorChordName({ root: 8, quality: 'maj' }, keys, 15)).toBe('G#');
+    expect(editorChordName(null, keys, 5)).toBe('N.C.');
   });
 });
 

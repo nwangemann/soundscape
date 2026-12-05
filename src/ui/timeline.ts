@@ -2,8 +2,9 @@
 import type { ChordEstimate, KeyEstimate, SectionEstimate } from '@/core/analysis.ts';
 import type { Chord } from '@/core/chord.ts';
 import type { NoteEvent } from '@/core/notes.ts';
-import { chordName, noteName, numeralFlats, usesFlats } from '@/core/spelling.ts';
+import { chordName, noteName, numeralFlats, rootFlats, usesFlats } from '@/core/spelling.ts';
 import {
+  keyAt,
   tonalityOf,
   type CadenceEstimate,
   type CadenceType,
@@ -20,6 +21,30 @@ export { chordName, usesFlats };
 export function flatsAt(keys: readonly KeyEstimate[] | undefined, time: number): boolean {
   const key = keys?.find((k) => k.start <= time && time < k.end) ?? keys?.at(-1);
   return usesFlats(key && { tonic: key.tonic, tonality: tonalityOf(key.mode) });
+}
+
+/**
+ * A chord named as the chord editor names it at `time`: its root spelled by its numeral in the key
+ * there (`rootFlats`: Eb, Ab, Bb and F# in C major), whatever its quality.
+ */
+export function editorChordName(
+  chord: Chord | null,
+  keys: readonly KeyEstimate[] | undefined,
+  time: number,
+): string {
+  const key = keyAt(keys ?? [], time);
+  const at = key && { tonic: key.tonic, tonality: tonalityOf(key.mode) };
+  return chordName(chord, chord ? rootFlats(chord.root, at) : false);
+}
+
+/** The twelve roots, C first, as the chord editor offers them at `time`. */
+export function editorRootNames(
+  keys: readonly KeyEstimate[] | undefined,
+  time: number,
+): readonly string[] {
+  return Array.from({ length: 12 }, (_, root) =>
+    editorChordName({ root, quality: 'maj' }, keys, time),
+  );
 }
 
 /** A stable string for a chord, for React keys: "7:maj", or "N" for no chord. */

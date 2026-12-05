@@ -251,6 +251,22 @@ test('a chord can be corrected from the keyboard, and numerals and cadences foll
   const editor = timeline.getByRole('form', { name: /^Edit chord at / });
   await expect(editor).toBeVisible();
   await expect(timeline.locator('.chord-editor-summary')).toHaveText(/: Em \(vi\) · as detected$/);
+  // Roots are spelled by their numeral in G major, as the timeline spells chords: bII is Ab, bIII
+  // Bb, #IV C#, bVI Eb.
+  await expect(editor.getByLabel('Root').locator('option')).toHaveText([
+    'C',
+    'C#',
+    'D',
+    'Eb',
+    'E',
+    'F',
+    'F#',
+    'G',
+    'Ab',
+    'A',
+    'Bb',
+    'B',
+  ]);
   await editor.getByLabel('Root').selectOption({ label: 'G' });
   await editor.getByLabel('Quality').selectOption({ label: 'Major' });
   await editor.getByLabel('Root').focus();

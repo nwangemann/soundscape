@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The chord editor spells roots as the timeline spells chords: by their numeral in the key at that chord, so C major offers Eb, Ab and Bb (bIII, bVI, bVII) and F# (#IV), not D#, G#, A# and Gb. The editor's summary names the detected chord the same way. `rootFlats` in `src/core/spelling.ts` holds the rule, which the Loop app's chord picker uses too.
+
 - Loop features downsample once: `loopFeatures` brings one copy of the loop down to the analysis rate (the filter wrapping across the seam) and tiles that, instead of downsampling the three copies twice. Scores unchanged on `eval:loops`; 334 ms → 192 ms for a 16-second loop in Node.
 
 - Three-bar loops: `analyzeLoop` reads loops of 3 bars as well as 1, 2, 4, 8 and 16, so C G Am in three bars of 4 is no longer read as 4 bars of 3. On GuitarSet (phone) 3-bar loops' bar starts F 30.8% → 86.6%, tempo right first 55.3% → 79.2%; 2-bar loops lose about 4 points on both, 4-bar loops 1.5 ([ADR 0026](docs/adr/0026-loop-analysis.md), amendment). `eval:loops` scores 3-bar loops too.

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { degreeName, noteName, numeralFlats, spellAbove } from './spelling';
+import { chordName, degreeName, noteName, numeralFlats, rootFlats, spellAbove } from './spelling';
 
 const C_MAJOR = { tonic: 0, tonality: 'major' } as const;
 const F_MAJOR = { tonic: 5, tonality: 'major' } as const;
+
+/** A major chord on `root`, named as its root is spelled in `key`. */
+const name = (root: number, key?: Parameters<typeof rootFlats>[1]) =>
+  chordName({ root, quality: 'maj' }, rootFlats(root, key));
 
 describe('spelling', () => {
   it('names pitch classes with sharps or flats', () => {
@@ -25,5 +29,13 @@ describe('spelling', () => {
     expect(numeralFlats('#IV', F_MAJOR)).toBe(false);
     expect(numeralFlats('IV', F_MAJOR)).toBe(true);
     expect(numeralFlats(undefined, C_MAJOR)).toBe(false);
+  });
+
+  it("spells a root by its numeral's accidental in the key", () => {
+    const A_MINOR = { tonic: 9, tonality: 'minor' } as const;
+    expect([1, 3, 6, 8, 10].map((r) => name(r, C_MAJOR))).toEqual(['Db', 'Eb', 'F#', 'Ab', 'Bb']);
+    expect([1, 3, 6, 8, 10].map((r) => name(r, F_MAJOR))).toEqual(['Db', 'Eb', 'Gb', 'Ab', 'Bb']);
+    expect([1, 3, 6, 8, 10].map((r) => name(r, A_MINOR))).toEqual(['C#', 'D#', 'F#', 'G#', 'Bb']);
+    expect(name(3)).toBe('D#');
   });
 });

@@ -1,5 +1,5 @@
 import type { Chord, ChordQuality } from './chord.ts';
-import type { KeyOf } from './harmony.ts';
+import { romanNumeral, type KeyOf } from './harmony.ts';
 import { pitchClass } from './pitch.ts';
 
 const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
@@ -68,4 +68,14 @@ export function numeralFlats(numeral: string | undefined, key: KeyOf | undefined
   if (numeral?.startsWith('b')) return true;
   if (numeral?.startsWith('#')) return false;
   return usesFlats(key);
+}
+
+/**
+ * Whether a chord on `root` is written with flats in `key`, from the root alone: as the accidental
+ * of its numeral there says (Eb, Ab and Bb in C major, as bIII, bVI and bVII; F# as #IV; C# and G#
+ * in A minor), or else as the key is written. For naming a root before its quality is known, as the
+ * chord editor does, so a root reads the same whatever the quality.
+ */
+export function rootFlats(root: number, key: KeyOf | undefined): boolean {
+  return numeralFlats(key && romanNumeral({ root, quality: 'maj' }, key)?.numeral, key);
 }
