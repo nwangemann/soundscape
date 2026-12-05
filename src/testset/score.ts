@@ -10,7 +10,7 @@ export type Style =
   | 'modulation'
   | 'form';
 
-/** How the chords are played: held, re-struck on every beat, or broken into eighth notes. */
+/** How the chords are played: held, re-struck on every beat, or broken into notes on each subdivision. */
 export type Texture = 'block' | 'pulse' | 'arpeggio';
 
 /** A run of chords in one key, optionally one part of the piece's form. */
@@ -34,6 +34,11 @@ export interface Piece {
   readonly style: Style;
   readonly bpm: number;
   readonly beatsPerBar: number;
+  /**
+   * Notes per beat in the arpeggio and the hi-hat: 2 for simple metres (default), 3 for compound
+   * ones such as 12/8, whose beat (`bpm`, `beatsPerBar`) is the dotted quarter.
+   */
+  readonly subdivision?: 2 | 3;
   readonly texture: Texture;
   readonly drums: boolean;
   readonly sections: readonly Section[];

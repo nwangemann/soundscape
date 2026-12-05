@@ -43,6 +43,12 @@ describe('PIECES', () => {
     }
   });
 
+  it('has two pieces in 12/8, a beat of three subdivisions', () => {
+    const compound = PIECES.filter((p) => p.subdivision === 3);
+    expect(compound.map((p) => p.id)).toEqual(['pop-08-e-ballad-12-8', 'modal-05-d-minor-12-8']);
+    for (const piece of compound) expect(piece.texture, piece.id).toBe('arpeggio');
+  });
+
   it('labels the form of the form pieces: contiguous sections, each part coming back', () => {
     const forms = PIECES.filter((p) => p.style === 'form').map(expandPiece);
     expect(forms).toHaveLength(3);

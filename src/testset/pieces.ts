@@ -131,6 +131,20 @@ export const PIECES: readonly Piece[] = [
     ],
   },
   {
+    id: 'pop-08-e-ballad-12-8',
+    title: 'I–vi–IV–V ballad in E major in 12/8 with drums',
+    style: 'pop',
+    bpm: 66,
+    beatsPerBar: 4,
+    subdivision: 3,
+    texture: 'arpeggio',
+    drums: true,
+    sections: [
+      { key: 'E major', chords: 'I vi IV V', repeat: 4 },
+      { key: 'E major', chords: 'I IV V I' },
+    ],
+  },
+  {
     id: 'modal-01-d-dorian',
     title: 'i–IV vamp in D dorian',
     style: 'modal',
@@ -171,6 +185,20 @@ export const PIECES: readonly Piece[] = [
     sections: [
       { key: 'A minor', chords: 'i VI III VII', repeat: 4 },
       { key: 'A minor', chords: 'i iv V7 i' },
+    ],
+  },
+  {
+    id: 'modal-05-d-minor-12-8',
+    title: 'i–VII–VI–V7 in D minor in 12/8',
+    style: 'modal',
+    bpm: 84,
+    beatsPerBar: 4,
+    subdivision: 3,
+    texture: 'arpeggio',
+    drums: false,
+    sections: [
+      { key: 'D minor', chords: 'i VII VI V7', repeat: 4 },
+      { key: 'D minor', chords: 'i iv V7 i' },
     ],
   },
   {

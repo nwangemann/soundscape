@@ -92,14 +92,15 @@ export function arrange(piece: Piece, truth: GroundTruth): Arrangement {
       case 'arpeggio': {
         notes.push({ start: chord.start, duration: length, midi: bass, velocity: 0.9 });
         const pattern = [...voicing, (voicing[0] ?? VOICING_FLOOR) + 12];
-        const step = beat / 2;
+        const perBeat = piece.subdivision ?? 2;
+        const step = beat / perBeat;
         const count = Math.round(length / step);
         for (let i = 0; i < count; i++) {
           const start = chord.start + i * step;
           const midi = pattern[i % pattern.length] ?? VOICING_FLOOR;
           const duration = Math.min(2 * step, chord.end - start);
           // Players lean on the beat: downbeat strongest, then the other beats, then the off-beats.
-          const velocity = isDownbeat(truth, start) ? 0.9 : i % 2 === 0 ? 0.7 : 0.45;
+          const velocity = isDownbeat(truth, start) ? 0.9 : i % perBeat === 0 ? 0.7 : 0.45;
           notes.push({ start, duration, midi, velocity });
         }
         break;
@@ -107,7 +108,7 @@ export function arrange(piece: Piece, truth: GroundTruth): Arrangement {
     }
   }
 
-  return { notes, drums: piece.drums ? drumPattern(truth, beat) : [] };
+  return { notes, drums: piece.drums ? drumPattern(truth, beat, piece.subdivision ?? 2) : [] };
 }
 
 function beatsIn(chord: TimedChord, beat: number): number[] {
@@ -119,8 +120,11 @@ function isDownbeat(truth: GroundTruth, time: number): boolean {
   return truth.downbeats.some((d) => Math.abs(d - time) < 1e-6);
 }
 
-/** Kick on the downbeat (and beat 3 in 4/4), snare on 2 and 4, hi-hat on every eighth. */
-function drumPattern(truth: GroundTruth, beat: number): DrumHit[] {
+/**
+ * Kick on the downbeat (and beat 3 in a bar of four), snare on 2 and 4, hi-hat on every
+ * subdivision of the beat (eighth notes; in 12/8, the three eighths of each dotted quarter).
+ */
+function drumPattern(truth: GroundTruth, beat: number, perBeat: number): DrumHit[] {
   const hits: DrumHit[] = [];
   truth.beats.forEach((time, i) => {
     const position = i % truth.beatsPerBar;
@@ -131,7 +135,9 @@ function drumPattern(truth: GroundTruth, beat: number): DrumHit[] {
       hits.push({ time, kind: 'snare', velocity: 0.8 });
     }
     hits.push({ time, kind: 'hat', velocity: 0.5 });
-    hits.push({ time: time + beat / 2, kind: 'hat', velocity: 0.3 });
+    for (let k = 1; k < perBeat; k++) {
+      hits.push({ time: time + (k * beat) / perBeat, kind: 'hat', velocity: 0.3 });
+    }
   });
   return hits;
 }
