@@ -14,7 +14,7 @@
 - **Reads the harmony.** Key and mode (with key changes mapped over time), tempo, bars and meter, chords named with their Roman numerals, and authentic, plagal, deceptive and half cadences.
 - **Finds the form.** Sections are shown as labelled bands above the timeline, so a repeated verse or chorus reads as the same letter.
 - **Explains it.** A panel describes borrowed chords, secondary dominants, key changes and cadences in plain words. Each explanation opens a short "Why this works" lesson with an example to hear, and a circle of fifths follows the music as it plays.
-- **Shows its confidence.** Uncertain chords and keys are shaded and flagged in words, naming the rival reading ("G minor, the relative minor, fits almost as well").
+- **Shows its confidence.** Uncertain chords are shaded, and an uncertain chord or key is flagged in words, naming the rival reading ("G minor, the relative minor, fits almost as well").
 - **Lets you correct it.** Click a chord, the key or the meter to change it; numerals, cadences and explanations update at once, with undo.
 - **Helps you practise.** Loop a section or a run of chords, slow down to half speed at pitch, and add a click track or a simple chord backing in time with the recording.
 - **Reads scores too.** MIDI and MusicXML files are analysed exactly, from their notes.

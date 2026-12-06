@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Results header redesigned: the key is the largest thing on it and keeps full strength when uncertain, the tempo comes second, and the uncertainty note is small and grey instead of orange.
 - Waveform background: the analysed file's loudness outline glows behind the page in colour and breathes slowly; text sits on dark translucent panels. Still with reduced motion, absent from print.
 - Theory core: major and minor pentatonic scales beside the seven modes (`SCALES`, `scaleSteps`, `scaleMode` in `mode.ts`), and `relativeMajor`, the major key a mode shares its notes with. For instruments that play in a scale (the Loop app's pads); key detection is unchanged.
 

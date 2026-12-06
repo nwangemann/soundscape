@@ -239,43 +239,67 @@ body {
 
 .results-header {
   display: grid;
-  gap: 0.75rem;
+  gap: 1rem;
   width: min(32rem, 100%);
+  padding: 1.25rem 1.5rem 1rem;
 }
 
 .results-header h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.85rem;
   font-weight: normal;
   color: #8b949e;
   overflow-wrap: anywhere;
 }
 
+/* The key leads, the tempo follows, and everything else is quiet. */
 .results-header dl {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 1rem 2rem;
+  display: grid;
+  justify-items: center;
+  gap: 1.25rem;
   margin: 0;
 }
 
 .results-header dt {
   color: #8b949e;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
 }
 
 .results-header dd {
-  margin: 0.25rem 0 0;
-  font-size: 1.5rem;
+  margin: 0.15rem 0 0;
+  font-size: 1.6rem;
   font-variant-numeric: tabular-nums;
+}
+
+.results-key-name {
+  display: block;
+  color: #fff;
+  font-size: clamp(2.75rem, 11vw, 4.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+/* How long the analysis took is a footnote: label and value on one small line. */
+.results-header dl > div:last-child {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  color: #8b949e;
+}
+
+.results-header dl > div:last-child dd {
+  margin: 0;
+  font-size: 0.75rem;
 }
 
 .results-note {
   display: block;
+  margin-top: 0.3rem;
   color: #8b949e;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
 }
 
 .results-meter {
@@ -632,20 +656,10 @@ body {
   font-size: 0.85rem;
 }
 
-.results-key[data-confidence='medium'] .results-key-name {
-  color: #c9d1d9;
-}
-
-.results-key[data-confidence='low'] .results-key-name {
-  color: #9198a1;
-  text-decoration: underline dashed #6e7681;
-  text-underline-offset: 0.3em;
-}
-
+/* An uncertain key keeps its full weight; the doubt is a quiet line under it. */
 .results-hint {
-  max-width: 18rem;
-  margin: 0.5rem auto 0;
-  color: #d29922;
+  max-width: 22rem;
+  margin: 0.4rem auto 0;
   font-size: 0.8rem;
 }
 
