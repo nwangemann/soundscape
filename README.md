@@ -49,6 +49,7 @@ Known limits, stated plainly:
 - Bars depend on the beats. On real recordings about half the bar starts are right (nearly nine in ten where the beats are right); the app says when bars are a guess and lets you set them.
 - Fast jazz is often read at half its tempo, and a waltz with an accent every third eighth note could be read as 6/8; jazz and funk chords score lower than rock and pop.
 - Dense full-band mixes have not been scored yet: five Creative Commons mixes are set up for evaluation and await hand labels.
+- Short loops (`analyzeLoop` in `src/core`, for a recorded loop rather than a whole song) get the key exact or closely related about four times in five at 2 and 4 bars and nine in ten at 8 bars on GuitarSet. A two-bar cut from the middle of a song often does not show the song's key; loops played as loops, from their first chord, do much better.
 - The melody lane needs graphics acceleration (WebGL) and works best on one instrument or a clear lead.
 
 The reasoning and measurements behind each choice are in the [decision records](docs/adr/).

@@ -131,3 +131,18 @@ A loop as written usually starts on its tonic, so `refineKeysWithChords` was giv
 | GuitarSet all cuts, close, 2 / 4 b. | 81.7 / 77.2 | 81.2 / 77.4 | 81.2 / 77.4 | 81.4 / 80.8 |
 
 On the written loops it trades one piece for another at every weight: E phrygian (Em F Em Dm) becomes E minor instead of A minor, but the pop loop written in F major that starts on vi (Dm Bb F C) becomes D minor. On GuitarSet a small bonus gains one or two points of exact key at 3 to 8 bars and nothing in exact-or-related, the measure short of 85%; larger bonuses lift 2- and 3-bar cuts (up to 16 points at 0.5) but drop 4-bar cuts by 5 to 12 points, because a 4-bar cut from a 12-bar form starts on the tonic less than half the time. Not kept. Whether a loop played from vi should read as the relative minor is a question of what the player means, which these sets cannot settle.
+
+## Outcome of the loop key work (2026-12-06)
+
+The steps above (chord keys as candidates, the 40% tonic-share guard of ADR 0008, the written-loops and tonic-chord reports, the start bonus not kept) close the work on loop keys for now. Re-run on both sets at the close, phone condition, against the first reading:
+
+| Phone condition                 | 2 bars      | 3 bars      | 4 bars      | 8 bars      |
+| ------------------------------- | ----------- | ----------- | ----------- | ----------- |
+| GuitarSet, exact or related     | 78.7 → 81.7 | 83.2 → 85.3 | 71.8 → 77.2 | 91.0 → 90.6 |
+| GuitarSet, exact                | 25.9 → 28.8 | 42.7 → 45.3 | 42.3 → 50.4 | 74.2 → 76.6 |
+| Synthetic set, exact or related | 79.1 → 76.7 | 97.2 → 99.4 | 98.9 → 98.9 | 100 → 100   |
+| Synthetic set, exact            | 41.8 → 48.6 | 67.7 → 66.8 | 84.0 → 84.0 | 87.2 → 87.2 |
+
+Loops as written (synthetic pop and modal pieces, phone): key exact 93.8%, exact or related 100%. Roman numerals on GuitarSet loops over all lengths: 45.1% → 49.0%. Chords, tempo and bars are unchanged. The file analysis gained from the same rule (GuitarSet key exact 77.5% → 81.9%, numerals 64.0% → 67.1%; synthetic unchanged).
+
+Verdict: the key bar of 85% is now met at 3 and 8 bars and still missed at 2 bars (81.7%) and 4 bars (77.2%). On GuitarSet 4-bar cuts that hold the tonic chord, close is 77.4%, so some of the gap is detection, but no tested rule closed it without losing loops elsewhere. Open: E phrygian (i–II) reads as A minor (iv–V), and fixing it with a start bonus breaks loops played from vi; blues loops on a dominant-seventh tonic are untested, since neither set has one. Real phone recordings are still the missing evidence.
