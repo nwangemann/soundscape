@@ -118,3 +118,16 @@ Every pop loop is exact, including those that start on vi (F major from vi IV I 
 | 8 bars | 180, 76.6%, 90.6%                     | 0                                  |
 
 A loop without its tonic chord is almost never read in the exact key, as expected; it still lands close about three times in four. With the tonic chord present, 4-bar cuts are close only 77.4% of the time, so not all of the shortfall from 85% is the reference: those loops are the ones a key fix should be judged on. On the synthetic set only 6 cut loops lack the tonic chord.
+
+## Amendment: a bonus for the first chord, not kept (2026-12-06)
+
+A loop as written usually starts on its tonic, so `refineKeysWithChords` was given a bonus for a candidate key whose tonic triad is the loop's first chord, swept at 0.1, 0.25 and 0.5 and judged on the loops written as loops and the GuitarSet loops that contain their tonic chord (phone condition, exact key):
+
+| Start bonus                         | 0           | 0.1         | 0.25        | 0.5         |
+| ----------------------------------- | ----------- | ----------- | ----------- | ----------- |
+| Written loops, 1 / 2 cycles         | 90.7 / 95.4 | 92.0 / 92.0 | 92.0 / 92.0 | 92.0 / 92.0 |
+| GuitarSet with tonic, 2 / 3 bars    | 39.6 / 54.2 | 39.8 / 57.0 | 44.1 / 60.7 | 51.5 / 70.4 |
+| GuitarSet with tonic, 4 / 8 bars    | 58.4 / 76.6 | 59.2 / 78.2 | 53.5 / 78.0 | 46.2 / 73.6 |
+| GuitarSet all cuts, close, 2 / 4 b. | 81.7 / 77.2 | 81.2 / 77.4 | 81.2 / 77.4 | 81.4 / 80.8 |
+
+On the written loops it trades one piece for another at every weight: E phrygian (Em F Em Dm) becomes E minor instead of A minor, but the pop loop written in F major that starts on vi (Dm Bb F C) becomes D minor. On GuitarSet a small bonus gains one or two points of exact key at 3 to 8 bars and nothing in exact-or-related, the measure short of 85%; larger bonuses lift 2- and 3-bar cuts (up to 16 points at 0.5) but drop 4-bar cuts by 5 to 12 points, because a 4-bar cut from a 12-bar form starts on the tonic less than half the time. Not kept. Whether a loop played from vi should read as the relative minor is a question of what the player means, which these sets cannot settle.
