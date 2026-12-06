@@ -19,6 +19,7 @@
 - **Helps you practise.** Loop a section or a run of chords, slow down to half speed at pitch, and add a click track or a simple chord backing in time with the recording.
 - **Reads scores too.** MIDI and MusicXML files are analysed exactly, from their notes.
 - **Exports.** Print a chord chart (or save it as PDF) and download the chords as a MIDI file.
+- **Looks like the song.** The shape of the recording glows behind the page as a slowly breathing waveform.
 - **Sketches the melody (beta).** A lane under the chords shows the top line heard by Spotify's Basic Pitch model, run on the device.
 
 ## Privacy

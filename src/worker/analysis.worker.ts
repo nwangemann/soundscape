@@ -1,10 +1,12 @@
 // Runs the analysis off the main thread. Audio: mixes the decoded channels to mono, then calls
 // `analyze()`. MIDI and MusicXML: reads the file, calls `analyzeScore()`, then renders the notes
-// with the project's own synth to a WAV for playback. Progress is posted after each stage, then the result.
+// with the project's own synth to a WAV for playback. Both also return the audio's loudness outline
+// for the page background. Progress is posted after each stage, then the result.
 import { analyze, analyzeScore, type AnalyzeOptions } from '@/core/analysis.ts';
 import { readMidi } from '@/core/midi.ts';
 import { readMusicXml } from '@/core/musicxml.ts';
 import type { Score } from '@/core/notes.ts';
+import { loudnessEnvelope } from '@/core/envelope.ts';
 import { mixToMono } from '@/core/mono.ts';
 import { DEFAULT_SAMPLE_RATE, render } from '@/testset/synth.ts';
 import { encodeWav } from '@/testset/wav.ts';
@@ -25,8 +27,11 @@ const progress: AnalyzeOptions = {
   onProgress: ({ stage, fraction }) => post({ type: 'progress', stage, fraction }),
 };
 
-/** The score's pitched notes as the synth plays them (drums are not in the score). */
-function playback(score: Score): ArrayBuffer {
+/**
+ * The score's pitched notes as the synth plays them (drums are not in the score), as a WAV, with
+ * the loudness outline of that audio.
+ */
+function playback(score: Score): { audio: ArrayBuffer; envelope: Float32Array } {
   const notes = score.notes.map((n) => ({
     start: n.start,
     duration: n.end - n.start,
@@ -34,7 +39,10 @@ function playback(score: Score): ArrayBuffer {
     velocity: n.velocity,
   }));
   const samples = render({ notes, drums: [] }, score.duration + 1, DEFAULT_SAMPLE_RATE);
-  return encodeWav(samples, DEFAULT_SAMPLE_RATE).buffer as ArrayBuffer;
+  return {
+    audio: encodeWav(samples, DEFAULT_SAMPLE_RATE).buffer as ArrayBuffer,
+    envelope: loudnessEnvelope(samples),
+  };
 }
 
 scope.addEventListener('message', (event) => {
@@ -55,8 +63,11 @@ scope.addEventListener('message', (event) => {
       const analysis = analyzeScore(score, progress);
       const elapsed = seconds();
       post({ type: 'progress', stage: 'rendering', fraction: 1 });
-      const audio = playback(score);
-      post({ type: 'result', analysis, seconds: elapsed, audio }, [audio]);
+      const { audio, envelope } = playback(score);
+      post({ type: 'result', analysis, seconds: elapsed, envelope, audio }, [
+        audio,
+        envelope.buffer as ArrayBuffer,
+      ]);
     } catch (error) {
       post({ type: 'error', message: messageOf(error) });
     }
@@ -66,7 +77,11 @@ scope.addEventListener('message', (event) => {
     const samples = mixToMono(request.channels);
     post({ type: 'progress', stage: 'mono', fraction: 0 });
     const analysis = analyze({ samples, sampleRate: request.sampleRate }, progress);
-    post({ type: 'result', analysis, seconds: seconds() });
+    const elapsed = seconds();
+    const envelope = loudnessEnvelope(samples);
+    post({ type: 'result', analysis, seconds: elapsed, envelope }, [
+      envelope.buffer as ArrayBuffer,
+    ]);
   } catch (error) {
     post({ type: 'error', message: messageOf(error) });
   }

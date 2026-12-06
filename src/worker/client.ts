@@ -15,6 +15,8 @@ export interface AnalysisResult {
   readonly analysis: Analysis;
   /** Time spent in the worker (mono mix or score reading, and analysis), in seconds. */
   readonly seconds: number;
+  /** Loudness outline of the whole audio (0 to 1 per span), drawn as the page background. */
+  readonly envelope: Float32Array;
   /** For a MIDI or MusicXML file, its notes rendered as a WAV for playback. */
   readonly audio?: Blob;
   /**
@@ -64,6 +66,7 @@ function runWorker(
           resolve({
             analysis: message.analysis,
             seconds: message.seconds,
+            envelope: message.envelope,
             ...(message.audio && { audio: new Blob([message.audio], { type: 'audio/wav' }) }),
           });
         } else {

@@ -58,10 +58,13 @@ export function Upload({ onFile, busy, onSample, children }: UploadProps) {
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
-      <h1>soundscape</h1>
-      <p>
-        The music theory of your recording. The file is analysed on this device and never uploaded.
-      </p>
+      <header className="intro">
+        <h1>soundscape</h1>
+        <p>
+          The music theory of your recording. The file is analysed on this device and never
+          uploaded.
+        </p>
+      </header>
       <label className="dropzone" aria-disabled={busy || undefined}>
         <input
           className="visually-hidden"

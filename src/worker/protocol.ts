@@ -28,7 +28,9 @@ export type WorkerStage = AnalysisStage | 'mono' | 'reading' | 'rendering';
 
 /**
  * Worker → main thread. One `result` or `error` ends each request. A score file's result carries a
- * WAV of its notes for playback. An `input` error means the file itself could not be read.
+ * WAV of its notes for playback. `envelope` is the loudness outline of the audio (the file's own,
+ * or the rendered notes'), for the page background. An `input` error means the file itself could
+ * not be read.
  */
 export type WorkerMessage =
   | { readonly type: 'progress'; readonly stage: WorkerStage; readonly fraction: number }
@@ -36,6 +38,7 @@ export type WorkerMessage =
       readonly type: 'result';
       readonly analysis: Analysis;
       readonly seconds: number;
+      readonly envelope: Float32Array;
       readonly audio?: ArrayBuffer;
     }
   | { readonly type: 'error'; readonly message: string; readonly input?: true };

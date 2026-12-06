@@ -13,6 +13,7 @@
 
 - `analysis.ts`: the shape of a result (`Analysis`: key segments, chord segments, tempo, beats, bars (`downbeats`, `beatsPerBar`, `barConfidence`), sections, each optional) and `analyze(audio)`, the entry point the app and the evaluation both call. It reports the key, the chords with their Roman numerals and cadences, the tempo, the beat times and the bars, and the sections of the form. An optional `onProgress` callback is called after each of its seven stages (chroma, onsets, beats, chords, keys, harmony, sections), with the share of stages done.
 - `mono.ts`: mixes decoded channels to mono by averaging them.
+- `envelope.ts`: `loudnessEnvelope` reduces the whole recording to 512 loudness values (the RMS level of each equal span, scaled so the loudest is 1). It is the outline the page background draws, not a measurement.
 - `notes.ts`: the `Score` every symbolic input is read into (pitched notes in seconds, beat times, duration, and bars when the file states its time signatures), the time-signature helpers both readers share (`beatQuarters`, `measureQuarters`) and `noteChromagram`, which turns notes into the chromagram the audio path measures, on the same hop, each note adding its first six harmonics at weight 1/h. `analyzeScore` in `analysis.ts` runs the same chord, key, harmony and section steps on it, with the file's own beats, tempo and bars.
 - `midi.ts`: MIDI input ([ADR 0020](adr/0020-midi-import.md)) and output ([ADR 0022](adr/0022-export.md)). `readMidi` reads a Standard MIDI File with `@tonejs/midi` into a `Score`: channel 10 percussion left out, beats and bars from its time signatures and tempo map (quarter-note beats and no bars when it has no time signature). `chordStrikes` turns chords into notes: block chords (`chordVoicing`: root-position from G3 over a bass in C2–B2) struck on each beat, at the analysed times; `chordsToMidi` writes those notes as a file, and the practice backing plays them.
 - `musicxml.ts`: MusicXML input ([ADR 0021](adr/0021-musicxml-import.md)). `readMusicXml` reads an uncompressed partwise or timewise score into a `Score`: sounding pitches (transposition applied), ties joined, grace and cue notes, rests and unpitched percussion left out, tempo from `<sound tempo>` or metronome marks, beats from each measure's time signature (the dotted beat in compound meters), and a bar at each measure start except an opening pickup. Repeats are read once, as written; compressed `.mxl` is refused.
@@ -48,9 +49,9 @@ The app analyses a file in four steps ([ADR 0012](adr/0012-analysis-worker.md)):
 1. `src/worker/client.ts` decodes the file with `OfflineAudioContext.decodeAudioData` at its own sample rate. This runs on the main thread, because workers have no audio context.
 2. It copies each channel out of the `AudioBuffer` and transfers the copies to a new module worker, `src/worker/analysis.worker.ts`.
 3. The worker mixes the channels to mono, runs `analyze()` and posts a `progress` message after each stage. The messages are typed in `src/worker/protocol.ts`.
-4. The worker posts one `result` message (the analysis and the time it took) or one `error` message. The client then closes the worker.
+4. The worker posts one `result` message (the analysis, the time it took and the audio's loudness envelope) or one `error` message. The client then closes the worker.
 
-A score file skips the decode: a MIDI file (`.mid`, `.midi` or `audio/midi`) or uncompressed MusicXML (`.musicxml`, `.xml` or `application/vnd.recordare.musicxml+xml`). Its bytes are transferred to the worker as an `analyze-score` request with its `format`. The worker reads it (`readMidi` or `readMusicXml`), runs `analyzeScore()`, then renders the notes with the test set's additive synth (`src/testset/synth.ts`) to a 22 kHz WAV, which it transfers back with the result. The player plays that WAV, so playback, the playhead and seeking work as for audio. A file that does not parse, or has no pitched notes, ends in an `error` marked `input`, which the client raises as a `ScoreError`.
+A score file skips the decode: a MIDI file (`.mid`, `.midi` or `audio/midi`) or uncompressed MusicXML (`.musicxml`, `.xml` or `application/vnd.recordare.musicxml+xml`). Its bytes are transferred to the worker as an `analyze-score` request with its `format`. The worker reads it (`readMidi` or `readMusicXml`), runs `analyzeScore()`, then renders the notes with the test set's additive synth (`src/testset/synth.ts`) to a 22 kHz WAV, which it transfers back with the result, along with the loudness envelope of that rendering. The player plays that WAV, so playback, the playhead and seeking work as for audio. A file that does not parse, or has no pitched notes, ends in an `error` marked `input`, which the client raises as a `ScoreError`.
 
 The file is never uploaded, and no part of it leaves the device.
 
@@ -66,6 +67,16 @@ Notes for the melody come from Spotify's Basic Pitch model on TensorFlow.js ([AD
 6. The worker posts `progress`, then `notes` (as `NoteEvent`s, the shape score files are read into, with amplitude as velocity), `unavailable` or `error`.
 
 `@spotify/basic-pitch` declares TF.js 3, which hangs in a worker; `package.json` forces 4.22 with an `overrides` entry.
+
+## Waveform background
+
+Once a file is analysed, its loudness outline glows behind the page: mirrored bars across the whole window, coloured along the length of the file. It is decoration only, hidden from assistive technology and from print, and it takes no pointer events.
+
+- `src/ui/WaveformBackdrop.tsx` paints the bars on canvases fixed behind the page, once per file and per window size. Each of two colour palettes has a sharp canvas and a quarter-size copy that CSS blurs into the glow. The glow is not drawn with canvas shadows: several hundred of them on a full-window canvas made the browser drop the canvas's drawing context.
+- `src/ui/waveform.ts` holds the geometry, pure and unit-tested: `waveformBars` gives each bar the loudest envelope value in its span, lifted by a curve so quiet passages stay visible, and `barHue` gives its colour.
+- Motion is CSS only, over the finished picture: the bars "breathe" (a slow change of height and brightness), and the second palette fades in and out over the first so the colours drift. Only `transform` and `opacity` are animated. With the system's reduced-motion setting the picture stays still.
+- Text never sits straight on the picture: the introduction, the drop box, the results header, the timeline, the circle of fifths, the explanations and the footer are dark translucent panels (`--panel` in `src/index.css`) that blur what is behind them.
+- Before a file is analysed, and while one is being analysed, the background is plain.
 
 ## Upload screen
 

@@ -26,6 +26,12 @@ test('the bundled sample is analysed from the app itself', async ({ page, contex
     /^\d+(?:\.\d)? s$/,
   ]);
 
+  // The file's outline is drawn behind the page, as decoration only.
+  const backdrop = page.locator('.backdrop');
+  await expect(backdrop).toHaveAttribute('aria-hidden', 'true');
+  await expect(backdrop.locator('canvas')).toHaveCount(4);
+  await expect(backdrop).toHaveCSS('pointer-events', 'none');
+
   // The opening chords, in order, with their numerals.
   const chords = page.locator('.chord .chord-name');
   await expect(chords.first()).toHaveText('Bb');

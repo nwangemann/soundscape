@@ -13,6 +13,7 @@ import { ChordChart } from '@/ui/ChordChart.tsx';
 import { ExportActions } from '@/ui/ExportActions.tsx';
 import { ResultsHeader } from '@/ui/ResultsHeader.tsx';
 import { Upload } from '@/ui/Upload.tsx';
+import { WaveformBackdrop } from '@/ui/WaveformBackdrop.tsx';
 import { analyzeFile, type ProgressStage } from '@/worker/client.ts';
 import { detectMelody, type MelodyResult } from '@/worker/melody.ts';
 import { melodyLine } from '@/core/melody.ts';
@@ -33,6 +34,8 @@ type State =
       readonly audioUrl: string;
       readonly analysis: Analysis;
       readonly seconds: number;
+      /** Loudness outline of the audio, drawn behind the page. */
+      readonly envelope: Float32Array;
       /** Detected notes, filled in after the chords are shown (ADR 0023), for the melody lane. */
       readonly melody?: MelodyState;
     }
@@ -71,6 +74,7 @@ export function App() {
         audioUrl: audioUrl.current,
         analysis: result.analysis,
         seconds: result.seconds,
+        envelope: result.envelope,
         ...(result.melodyAudio && { melody: { kind: 'working', fraction: 0 } }),
       });
       if (result.melodyAudio) void runMelody(result.melodyAudio, audioUrl.current);
@@ -109,31 +113,34 @@ export function App() {
   }
 
   return (
-    <Upload
-      onFile={(file) => void onFile(file)}
-      onSample={() => void onSample()}
-      busy={state.kind === 'working'}
-    >
-      {state.kind === 'working' && (
-        <div className="progress">
-          <progress aria-label="Progress" max={1} value={state.fraction} />
-          <p>
-            {state.name}: {stageLabel(state.stage)}… {Math.round(state.fraction * 100)}%
-          </p>
-        </div>
-      )}
-      {state.kind === 'done' && (
-        <Results
-          key={state.audioUrl}
-          name={state.name}
-          audioUrl={state.audioUrl}
-          analysis={state.analysis}
-          seconds={state.seconds}
-          melody={state.melody}
-        />
-      )}
-      {state.kind === 'error' && <p role="alert">{state.message}</p>}
-    </Upload>
+    <>
+      <WaveformBackdrop envelope={state.kind === 'done' ? state.envelope : undefined} />
+      <Upload
+        onFile={(file) => void onFile(file)}
+        onSample={() => void onSample()}
+        busy={state.kind === 'working'}
+      >
+        {state.kind === 'working' && (
+          <div className="progress">
+            <progress aria-label="Progress" max={1} value={state.fraction} />
+            <p>
+              {state.name}: {stageLabel(state.stage)}… {Math.round(state.fraction * 100)}%
+            </p>
+          </div>
+        )}
+        {state.kind === 'done' && (
+          <Results
+            key={state.audioUrl}
+            name={state.name}
+            audioUrl={state.audioUrl}
+            analysis={state.analysis}
+            seconds={state.seconds}
+            melody={state.melody}
+          />
+        )}
+        {state.kind === 'error' && <p role="alert">{state.message}</p>}
+      </Upload>
+    </>
   );
 }
 
