@@ -32,10 +32,10 @@ The detectors (key profiles, chroma, chord templates, beat tracking, section fin
 
 | Measure                                  | Synthetic set | GuitarSet |
 | ---------------------------------------- | ------------- | --------- |
-| Key, exact                               | 99.6%         | 77.5%     |
-| Key, exact or closely related            | 99.8%         | 90.8%     |
+| Key, exact                               | 99.6%         | 81.9%     |
+| Key, exact or closely related            | 99.8%         | 92.2%     |
 | Chords, major/minor recall               | 98.4%         | 73.5%     |
-| Roman numerals                           | 99.2%         | 64.0%     |
+| Roman numerals                           | 99.2%         | 67.1%     |
 | Tempo within 4%                          | 100%          | 86.7%     |
 | Beats (F-measure)                        | 99.8%         | 71.8%     |
 | Downbeats (F-measure)                    | 99.3%         | 58.6%     |

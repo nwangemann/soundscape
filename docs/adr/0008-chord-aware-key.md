@@ -33,3 +33,18 @@ The weights came from a grid sweep over both sets (profile 0–2, diatonic 0–1
 - Restricting the candidates to the relative key, or leaving out the parallel key, scored 1–2 points lower.
 
 These weights were tuned on the sets they are scored on. The hand-labelled band mixes will be the first held-out check.
+
+## Amendment: keys of the chords heard (2026-12-06)
+
+The loop analysis ([ADR 0026](0026-loop-analysis.md), amendment of 2026-12-06) showed that the pitch profile can land a third from the key (C major read as E minor), where none of the five neighbours is right. `refineKeysWithChords` now also scores the key of each major or minor chord heard in the segment (C major for C, A minor for Am; sevenths read as their triads), for files as well as loops (`chordKeys`, on by default).
+
+Added without a guard, these candidates broke the D dorian vamp: i–IV (Dm–G) is ii–V in G major, where both chords are diatonic, so G major won and the piece fell from 100% to 0%. The guard: the chord keys are left out when the tracked key's own tonic triad takes at least 40% of the segment's chord time (`chordKeysTonicShare`). A key whose tonic chord is heard that much is not a third away from the truth; the vamp sits at about half.
+
+| Measure (files) | Synthetic before → after | GuitarSet before → after |
+| --------------- | ------------------------ | ------------------------ |
+| Key exact       | 99.6% → 99.6%            | 77.5% → 81.9%            |
+| Key close       | 99.8% → 99.8%            | 90.8% → 92.2%            |
+| Roman numerals  | 99.2% → 99.2%            | 64.0% → 67.1%            |
+| Cadence F       | 61.0% → 61.0%            | 52.0% → 52.9%            |
+
+Every synthetic score is unchanged. On GuitarSet, thresholds of 0.3–0.5 all score the same (exact 81.9%); 0.2 scores 80.1%, and leaving the chord keys out whenever the tonic is heard at all scores 79.0%. 0.4 sits mid-plateau. The loop analysis takes the same rule; its scores are in ADR 0026.

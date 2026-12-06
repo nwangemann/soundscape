@@ -197,12 +197,24 @@ describe('refineKeysWithChords', () => {
   it('with chordKeys, can pick a key a third away from the profile', () => {
     // A loop of C only, read by the profile as E minor: C major is not among E minor's neighbours.
     const chords = timeline([C, C, C, C]);
-    expect(refineKeysWithChords([segment(4, 'minor')], flat, chords)).not.toMatchObject([
+    expect(
+      refineKeysWithChords([segment(4, 'minor')], flat, chords, { chordKeys: false }),
+    ).not.toMatchObject([segment(0, 'major')]);
+    expect(refineKeysWithChords([segment(4, 'minor')], flat, chords)).toMatchObject([
       segment(0, 'major'),
     ]);
+  });
+
+  it('leaves the chord keys out while the tracked tonic triad is heard enough', () => {
+    // D dorian's i–IV vamp is also ii–V of G major, where both chords are diatonic.
+    const G = { root: 7, quality: 'maj' } as const;
+    const chords = timeline([Dm, G, Dm, G, Dm, G, Dm, G]);
+    expect(refineKeysWithChords([segment(2, 'minor')], flat, chords)).toMatchObject([
+      segment(2, 'minor'),
+    ]);
     expect(
-      refineKeysWithChords([segment(4, 'minor')], flat, chords, { chordKeys: true }),
-    ).toMatchObject([segment(0, 'major')]);
+      refineKeysWithChords([segment(2, 'minor')], flat, chords, { chordKeysTonicShare: 0.6 }),
+    ).toMatchObject([segment(7, 'major')]);
   });
 
   it('keeps every confidence within 0–1 and never changes the key it picks', () => {

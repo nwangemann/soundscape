@@ -112,8 +112,8 @@ export function analyzeLoopFeatures(
     loopChroma,
     chords,
     // A short loop may hold only a chord or two, so the profile alone often lands a third away:
-    // weigh the chords' own keys too, and the profile more (ADR 0026, amendment of 2026-12-06).
-    { chordKeys: true, profileWeight: 1 },
+    // the chords' own keys (on by default) help, and the profile weighs more here (ADR 0026).
+    { profileWeight: 1 },
   );
   const beats = Array.from({ length: beatCount }, (_, i) => i * period);
   return {

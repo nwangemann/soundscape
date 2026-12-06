@@ -177,6 +177,11 @@ export interface ChordKeyOptions {
    */
   readonly chordKeys?: boolean;
   /**
+   * With `chordKeys`, the share of chord time on the tracked key's own tonic triad from which the
+   * chord keys are left out. A modal vamp (D dorian's Dm–G) would otherwise read as ii–V of G.
+   */
+  readonly chordKeysTonicShare?: number;
+  /**
    * Score lead over the best other neighbouring key that counts as full confidence. It does not
    * change which key is chosen.
    */
@@ -189,7 +194,8 @@ export const CHORD_KEY_DEFAULTS = {
   diatonicWeight: 1,
   tonicWeight: 1,
   endingWeight: 0.1,
-  chordKeys: false,
+  chordKeys: true,
+  chordKeysTonicShare: 0.4,
   confidenceMargin: 0.5,
 } as const satisfies Required<ChordKeyOptions>;
 
@@ -242,6 +248,7 @@ export function refineKeysWithChords(
     tonicWeight,
     endingWeight,
     chordKeys,
+    chordKeysTonicShare,
     confidenceMargin,
   } = { ...CHORD_KEY_DEFAULTS, ...options };
   const { frames, hop } = chromagram;
@@ -287,7 +294,14 @@ export function refineKeysWithChords(
     };
     const tracked = { tonic: segment.tonic, tonality: tonalityOf(segment.mode) };
     const candidates = neighbourKeys(tracked);
-    if (chordKeys) {
+    // A tracked key whose tonic triad fills `chordKeysTonicShare` of the chord time is not a
+    // third away from the truth: keep the candidates to its neighbours. Otherwise a modal vamp such as D dorian's i–IV (Dm–G) reads
+    // as ii–V in G major, where both chords are diatonic.
+    const home = tracked.tonality === 'major' ? 'I' : 'i';
+    const tonicTime = inside
+      .filter((c) => romanNumeral(c.chord, tracked)?.numeral === home)
+      .reduce((time, c) => time + c.end - c.start, 0);
+    if (chordKeys && tonicTime < chordKeysTonicShare * total) {
       for (const c of inside) {
         const tonality = TRIAD_TONALITY[c.chord.quality];
         if (!tonality) continue;
