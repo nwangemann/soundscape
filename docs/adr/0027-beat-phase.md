@@ -75,3 +75,7 @@ The tempo ramps are click-track chords on every beat with an eighth note between
 - **The swing onset pattern tells the two jazz groups apart** (strong onsets a third of a beat after a beat on the swung "and", two thirds after on the beat), but triplet arpeggios, waltzes and shuffles show the same pattern, so on the synthetic set it moves beats that were right.
 
 Detection is unchanged. Fixing these needs a tracker that knows the style's rhythm, or a labelled set with tempo changes that a tighter, tempo-following tracker could be tuned on.
+
+## Outcome (2026-12-05)
+
+The phase step, with the compound-feel step that followed it ([ADR 0028](0028-compound-feel.md)), closes the work on beats for guitar. On GuitarSet, beat F went from 62.5% to 71.8% (84.1% at each take's best level and phase), tempo within 4% from 79.4% to 86.7%, and downbeat F from 48.4% to 58.6%. On the synthetic set, beat F is 99.8% and downbeat F 99.3% over 19 pieces. The goal of 80% beat F on GuitarSet was not reached. What is left is the 24 takes still half a beat off, mostly bossa nova that changes chord on the "and" and swung jazz, the beat slips described above, and fast jazz read at half tempo. `estimateTempo` did not change, so loop analysis scores are unchanged.

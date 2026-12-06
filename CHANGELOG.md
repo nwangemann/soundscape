@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Evaluation figures refreshed after the beat work: because chords are cut at the beats, the beat phase and compound steps also moved the GuitarSet chord scores (major/minor 72.8% → 73.5%, numerals 63.2% → 64.0%, cadence F 45.8% → 52.0%, key close 90.3% → 90.8%). The README gains a beat F row (synthetic 99.8%, GuitarSet 71.8%). ADR 0027 records the outcome against the 80% goal.
 - Results header redesigned: the key is the largest thing on it and keeps full strength when uncertain, the tempo comes second, and the uncertainty note is small and grey instead of orange.
 - Waveform background: the analysed file's loudness outline glows behind the page in colour and breathes slowly; text sits on dark translucent panels. Still with reduced motion, absent from print.
 - Theory core: major and minor pentatonic scales beside the seven modes (`SCALES`, `scaleSteps`, `scaleMode` in `mode.ts`), and `relativeMajor`, the major key a mode shares its notes with. For instruments that play in a scale (the Loop app's pads); key detection is unchanged.
