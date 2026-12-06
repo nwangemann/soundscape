@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { keyName, modeScale, parseKey } from './mode';
+import {
+  keyName,
+  MODES,
+  modeScale,
+  parseKey,
+  relativeMajor,
+  scaleMode,
+  SCALES,
+  scaleSteps,
+} from './mode';
 
 describe('modeScale', () => {
   it('rotates the major scale', () => {
@@ -32,5 +41,54 @@ describe('parseKey', () => {
 describe('keyName', () => {
   it('spells the tonic with sharps', () => {
     expect(keyName({ tonic: 6, mode: 'major' })).toBe('F# major');
+  });
+});
+
+/** The pitch classes of a scale from a tonic, in order. */
+const notes = (tonic: number, steps: readonly number[]) =>
+  steps.map((step) => (tonic + step) % 12).toSorted((a, b) => a - b);
+
+describe('relativeMajor', () => {
+  it('is the major key with the same notes', () => {
+    expect(relativeMajor({ tonic: 0, mode: 'major' })).toBe(0);
+    expect(relativeMajor({ tonic: 9, mode: 'minor' })).toBe(0);
+    expect(relativeMajor({ tonic: 2, mode: 'dorian' })).toBe(0);
+    expect(relativeMajor({ tonic: 0, mode: 'mixolydian' })).toBe(5);
+    expect(relativeMajor({ tonic: 0, mode: 'lydian' })).toBe(7);
+    expect(relativeMajor({ tonic: 11, mode: 'locrian' })).toBe(0);
+  });
+
+  it('holds the notes of every mode', () => {
+    for (const mode of MODES) {
+      const major = relativeMajor({ tonic: 4, mode });
+      expect(notes(4, modeScale(mode))).toEqual(notes(major, modeScale('major')));
+    }
+  });
+});
+
+describe('scaleSteps', () => {
+  it('gives a mode its own scale', () => {
+    for (const mode of MODES) expect(scaleSteps(mode)).toEqual(modeScale(mode));
+  });
+
+  it('gives the pentatonics five notes', () => {
+    expect(scaleSteps('major pentatonic')).toEqual([0, 2, 4, 7, 9]);
+    expect(scaleSteps('minor pentatonic')).toEqual([0, 3, 5, 7, 10]);
+  });
+
+  it('draws a pentatonic from its mode', () => {
+    expect(scaleMode('major pentatonic')).toBe('major');
+    expect(scaleMode('minor pentatonic')).toBe('minor');
+    expect(scaleMode('dorian')).toBe('dorian');
+    for (const scale of SCALES) {
+      const parent = modeScale(scaleMode(scale));
+      expect(scaleSteps(scale).every((step) => parent.includes(step))).toBe(true);
+    }
+  });
+
+  it('makes A minor pentatonic the notes of C major pentatonic', () => {
+    expect(notes(9, scaleSteps('minor pentatonic'))).toEqual(
+      notes(0, scaleSteps('major pentatonic')),
+    );
   });
 });

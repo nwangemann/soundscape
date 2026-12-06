@@ -37,7 +37,7 @@
 - `correction.ts`: a listener's chord corrections. `correctChord` sets one chord (marked `userSet`, confidence 1) and `reharmonize` recomputes numerals and cadences from the chords, keeping the detected keys; `mergeRepeats` joins runs of the same chord first, so a correction that repeats its neighbour reads as one held chord. See [Chord corrections](#chord-corrections).
 - `pitch.ts`: MIDI note ↔ frequency in equal temperament (A4 = 440 Hz by default), pitch class of a note or frequency, and pitch-class names. The synth uses it to render notes; chroma features use it to sort spectral energy into the twelve pitch classes.
 
-- `mode.ts`: the seven diatonic modes, their scales, and keys (`parseKey("D dorian")`).
+- `mode.ts`: the seven diatonic modes, their scales, and keys (`parseKey("D dorian")`); the major key a mode shares its notes with (`relativeMajor`, which decides sharps or flats); and the scales to play in, the modes and two pentatonics (`SCALES`, `scaleSteps`). Detection still reads keys as modes only.
 - `chord.ts`: chord qualities as intervals, named with Harte shorthands (`maj`, `min`, `7`, `hdim7`…) so labels such as `G:7` match the syntax MIREX chord evaluation uses.
 - `roman.ts`: Roman numeral → chord in a key. Degrees count in the key's own scale ("VI" in A minor is F, "VII" in G mixolydian is F); case sets major or minor; `b`/`#` shift the root; diminished vii in minor takes the raised leading tone; "V7/V" reads the numeral in the major key of its target.
 
