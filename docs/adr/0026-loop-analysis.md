@@ -94,3 +94,27 @@ Roman numerals follow the key (GuitarSet over all lengths 45.1% → 49.0%). Chor
 The file analysis keeps `chordKeys` off. Turned on there, it lifts GuitarSet (key exact 77.5% → 81.9%, close 90.8% → 92.2%, numerals 64.0% → 67.1%), but the D dorian vamp in the synthetic set falls from 100% to 0% (key exact 99.6% → 95.9%) because the vamp's other chord becomes a candidate tonic. Turning it on for files needs a rule that keeps modal vamps. (Since done: [ADR 0008](0008-chord-aware-key.md), amendment of 2026-12-06, leaves the chord keys out when the tracked tonic triad takes 40% of the chord time, and turns them on for files and loops alike. On loops, phone condition, GuitarSet key close at 2 bars goes 80.9% → 81.7% and exact at 3 bars 45.0% → 45.3%, other lengths unchanged; synthetic 2-bar loops lose one loop, exact 51.1% → 48.6%, close 79.2% → 76.7%, other lengths unchanged.)
 
 Short loops still miss the 85% bar on GuitarSet at 2 and 4 bars. What is left is mostly the reference: the key of the whole song, which a two-bar cut from the middle of a 12-bar form does not show. 4-bar cuts start on the tonic chord only 42% of the time. A bonus for a first chord that is the tonic helped loops written as loops (synthetic 2 bars, exact 43.5% → 67.4% in the sweep) but hurt GuitarSet's 4-bar cuts, so it was not kept. Neither scored set has a loop on a dominant-seventh tonic, as blues has, so that case is untested.
+
+## Amendment: loops as written, and loops without their tonic (2026-12-06)
+
+The GuitarSet loops are cut at evenly spread bar lines from songs, and their reference is the song's key, which a cut may not show. To judge key fixes on loops that can be right, `eval:loops` now adds two reports. No detection changed.
+
+**Loops as written.** On the synthetic set, each pop and modal piece is also cut as a player would loop it: one and two cycles of its opening pattern, starting on its first chord, from the first and second cycle (`writtenLoops`; 13 pieces, 52 loops per condition). These report in their own table, so the cut-loop figures stay comparable.
+
+| Loops as written, phone | Key exact | Exact or related | Tempo first reading |
+| ----------------------- | --------- | ---------------- | ------------------- |
+| One cycle               | 90.7%     | 100%             | 75.0%               |
+| Two cycles              | 95.4%     | 100%             | 75.0%               |
+
+Every pop loop is exact, including those that start on vi (F major from vi IV I V) and the borrowed iv. The only misses are E phrygian (i–II–i–vii, Em F Em Dm), read as A minor, a fifth below, in 3 of its 4 loops. Modes are scored as major or minor, so D dorian as D minor and G mixolydian as G major count as exact.
+
+**Tonic chord in the loop.** Each loop is marked by whether the reference key's tonic triad (sevenths included) sounds in it (`tonicHeard`), and the loop key is reported for both groups (phone):
+
+| Loops  | GuitarSet with tonic: n, exact, close | GuitarSet without: n, exact, close |
+| ------ | ------------------------------------- | ---------------------------------- |
+| 2 bars | 246, 39.6%, 85.8%                     | 114, 6.0%, 73.1%                   |
+| 3 bars | 300, 54.2%, 87.8%                     | 60, 0.0%, 72.2%                    |
+| 4 bars | 300, 58.4%, 77.4%                     | 60, 9.5%, 76.1%                    |
+| 8 bars | 180, 76.6%, 90.6%                     | 0                                  |
+
+A loop without its tonic chord is almost never read in the exact key, as expected; it still lands close about three times in four. With the tonic chord present, 4-bar cuts are close only 77.4% of the time, so not all of the shortfall from 85% is the reference: those loops are the ones a key fix should be judged on. On the synthetic set only 6 cut loops lack the tonic chord.

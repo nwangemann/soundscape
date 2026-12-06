@@ -1,6 +1,8 @@
 // Score the loop analysis (`analyzeLoop`) on loops cut from a real set: 2, 3, 4 and 8 bars cut at the
 // labelled bar lines, clean and degraded to stand in for a phone microphone, against the file
-// analysis (`analyze`) on the same clips.
+// analysis (`analyze`) on the same clips. On the synthetic set, the pop and modal pieces are also cut
+// as loops are written (whole cycles of their pattern, from its first chord), and key scores are
+// split by whether the reference tonic chord sounds in the loop.
 // Usage: npm run eval:loops [-- --set realset/guitarset] [--limit n] [--per-piece n] [--json file]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,8 +11,9 @@ import { analyze, type Analysis, type Audio } from '../src/core/analysis.ts';
 import { downsample } from '../src/core/dsp.ts';
 import { analyzeLoop, type LoopAnalysis } from '../src/core/loop.ts';
 import { degrade, DEGRADATIONS, seededRandom } from '../src/eval/degrade.ts';
-import { cutLoop, loopStarts } from '../src/eval/loops.ts';
+import { cutLoop, loopStarts, tonicHeard, writtenLoops, type LoopClip } from '../src/eval/loops.ts';
 import { scorePiece, summarize, TEMPO_TOLERANCE, type PieceScore } from '../src/eval/metrics.ts';
+import { PIECES } from '../src/testset/pieces.ts';
 import type { GroundTruth } from '../src/testset/score.ts';
 import { decodeWav } from '../src/testset/wav.ts';
 
@@ -52,6 +55,10 @@ function loadMono(path: string): Audio {
 
 interface Row {
   readonly bars: number;
+  /** Cycles of the pattern for a loop as written; absent for a loop cut at evenly spread bars. */
+  readonly cycles?: number;
+  /** The reference tonic chord sounds in the loop (`tonicHeard`). */
+  readonly tonic: boolean;
   readonly condition: Condition;
   readonly style: string;
   readonly beatAudible: boolean;
@@ -69,6 +76,36 @@ const tempoRight = (truth: GroundTruth, bpm: number | undefined) =>
 
 const rows: Row[] = [];
 const random = seededRandom(7);
+
+function score(clip: LoopClip, bars: number, condition: Condition, cycles?: number): Row {
+  const started = performance.now();
+  const loop: LoopAnalysis = analyzeLoop(clip.audio);
+  const analysisSeconds = (performance.now() - started) / 1000;
+  const file: Analysis = analyze(clip.audio);
+  return {
+    bars,
+    ...(cycles !== undefined && { cycles }),
+    tonic: tonicHeard(clip.truth),
+    condition,
+    style: clip.truth.style,
+    beatAudible: clip.truth.beatAudible,
+    loop: scorePiece(clip.truth, loop),
+    file: scorePiece(clip.truth, file),
+    tempoFirst: tempoRight(clip.truth, loop.tempoCandidates[0]?.bpm),
+    tempoTopTwo: loop.tempoCandidates.slice(0, 2).some((c) => tempoRight(clip.truth, c.bpm)),
+    seconds: clip.audio.samples.length / clip.audio.sampleRate,
+    analysisSeconds,
+  };
+}
+
+/** Pieces of the synthetic set built on a repeating pattern, by id. */
+const LOOPED = new Map(
+  PIECES.filter((piece) => piece.style === 'pop' || piece.style === 'modal').map((piece) => [
+    piece.id,
+    piece,
+  ]),
+);
+
 for (const [p, entry] of pieces.entries()) {
   const truth = JSON.parse(readFileSync(join(values.set, entry.truth), 'utf8')) as GroundTruth;
   const clean = loadMono(join(values.set, entry.audio));
@@ -79,32 +116,26 @@ for (const [p, entry] of pieces.entries()) {
     noisy: degrade(clean, DEGRADATIONS.noisy, p + 1),
     'phone, loose taps': phone,
   };
+  const cut = (condition: Condition, start: number, bars: number) => {
+    const jitter = condition === 'phone, loose taps' ? TAP_JITTER : 0;
+    return cutLoop(versions[condition], truth, start, bars, {
+      startShift: jitter * (2 * random() - 1),
+      endShift: jitter * (2 * random() - 1),
+    });
+  };
   for (const bars of BAR_LENGTHS) {
     for (const start of loopStarts(truth, bars, perPiece)) {
       for (const condition of CONDITIONS) {
-        const jitter = condition === 'phone, loose taps' ? TAP_JITTER : 0;
-        const clip = cutLoop(versions[condition], truth, start, bars, {
-          startShift: jitter * (2 * random() - 1),
-          endShift: jitter * (2 * random() - 1),
-        });
-        if (!clip) continue;
-        const started = performance.now();
-        const loop: LoopAnalysis = analyzeLoop(clip.audio);
-        const analysisSeconds = (performance.now() - started) / 1000;
-        const file: Analysis = analyze(clip.audio);
-        rows.push({
-          bars,
-          condition,
-          style: clip.truth.style,
-          beatAudible: clip.truth.beatAudible,
-          loop: scorePiece(clip.truth, loop),
-          file: scorePiece(clip.truth, file),
-          tempoFirst: tempoRight(clip.truth, loop.tempoCandidates[0]?.bpm),
-          tempoTopTwo: loop.tempoCandidates.slice(0, 2).some((c) => tempoRight(clip.truth, c.bpm)),
-          seconds: clip.audio.samples.length / clip.audio.sampleRate,
-          analysisSeconds,
-        });
+        const clip = cut(condition, start, bars);
+        if (clip) rows.push(score(clip, bars, condition));
       }
+    }
+  }
+  const piece = LOOPED.get(truth.id);
+  for (const written of piece ? writtenLoops(piece) : []) {
+    for (const condition of CONDITIONS) {
+      const clip = cut(condition, written.start, written.bars);
+      if (clip) rows.push(score(clip, written.bars, condition, written.cycles));
     }
   }
   process.stderr.write(`\r${p + 1}/${pieces.length} pieces`);
@@ -162,12 +193,14 @@ console.log(
 console.log(header);
 console.log('-'.repeat(header.length));
 const report: Record<string, unknown> = {};
+const cutRows = rows.filter((r) => r.cycles === undefined);
+const writtenRows = rows.filter((r) => r.cycles !== undefined);
 for (const condition of CONDITIONS) {
   for (const bars of BAR_LENGTHS) {
-    const list = rows.filter((r) => r.condition === condition && r.bars === bars);
+    const list = cutRows.filter((r) => r.condition === condition && r.bars === bars);
     console.log(line(`${condition}, ${bars} bars`, list));
   }
-  const list = rows.filter((r) => r.condition === condition);
+  const list = cutRows.filter((r) => r.condition === condition);
   console.log(line(`${condition}, all`, list));
   console.log('');
   report[condition] = {
@@ -178,13 +211,63 @@ for (const condition of CONDITIONS) {
   };
 }
 console.log('By style (phone)');
-for (const style of new Set(rows.map((r) => r.style)))
+for (const style of new Set(cutRows.map((r) => r.style)))
   console.log(
     line(
       `  ${style}`,
-      rows.filter((r) => r.condition === 'phone' && r.style === style),
+      cutRows.filter((r) => r.condition === 'phone' && r.style === style),
     ),
   );
+
+if (writtenRows.length > 0) {
+  console.log(
+    '\nLoops as written: pop and modal pieces, whole cycles of the pattern from its first chord',
+  );
+  const written: Record<string, unknown> = {};
+  for (const condition of CONDITIONS) {
+    for (const cycles of [1, 2]) {
+      const list = writtenRows.filter((r) => r.condition === condition && r.cycles === cycles);
+      console.log(line(`${condition}, ${cycles} cycle${cycles > 1 ? 's' : ''}`, list));
+    }
+    const list = writtenRows.filter((r) => r.condition === condition);
+    console.log(line(`${condition}, all`, list));
+    written[condition] = summarize(list.map((r) => r.loop));
+  }
+  report.written = written;
+}
+
+/** Key exact and close over the loops with and without the reference tonic chord. */
+function tonicLine(label: string, list: readonly Row[]) {
+  const part = (withTonic: boolean) => {
+    const subset = list.filter((r) => r.tonic === withTonic);
+    const key = summarize(subset.map((r) => r.loop)).key;
+    return [String(subset.length).padStart(5), percent(key?.exact), percent(key?.close)];
+  };
+  return [label.padEnd(28), ...part(true), ...part(false)].join(' ');
+}
+console.log('\nLoop key by whether the tonic chord sounds in the loop (phone)');
+console.log(
+  [
+    'loops'.padEnd(28),
+    ...['n', 'key', 'close', 'n', 'key', 'close'].map((h, i) => h.padStart(i % 3 ? 7 : 5)),
+  ].join(' ') +
+    '\n' +
+    ' '.repeat(29) +
+    'with tonic chord'.padEnd(20) +
+    ' without',
+);
+const byTonic: Record<string, unknown> = {};
+for (const bars of BAR_LENGTHS) {
+  const list = cutRows.filter((r) => r.condition === 'phone' && r.bars === bars);
+  console.log(tonicLine(`${bars} bars`, list));
+  byTonic[`${bars} bars`] = {
+    with: summarize(list.filter((r) => r.tonic).map((r) => r.loop)).key,
+    without: summarize(list.filter((r) => !r.tonic).map((r) => r.loop)).key,
+  };
+}
+const writtenPhone = writtenRows.filter((r) => r.condition === 'phone');
+if (writtenPhone.length > 0) console.log(tonicLine('as written, all', writtenPhone));
+report.byTonic = byTonic;
 
 const audioSeconds = rows.reduce((sum, r) => sum + r.seconds, 0);
 const analysisSeconds = rows.reduce((sum, r) => sum + r.analysisSeconds, 0);

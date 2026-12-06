@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { GroundTruth } from '../testset/score';
 import { degrade, DEGRADATIONS, rms } from './degrade';
-import { cutLoop, loopStarts } from './loops';
+import { cutLoop, loopStarts, tonicHeard, writtenLoops } from './loops';
+import type { Piece } from '../testset/score';
 
 const RATE = 1000;
 const truth: GroundTruth = {
@@ -86,5 +87,58 @@ describe('degrade', () => {
     };
     const out = degrade(hum, { highPassHz: 150, reverbMix: 0, reverbSeconds: 0.4, snrDb: 200 });
     expect(rms(out.samples.subarray(4000))).toBeLessThan(0.1 * rms(hum.samples));
+  });
+});
+
+const piece = (chords: string, repeat: number, beatsPerBar = 4): Piece => ({
+  id: 'p',
+  title: 'p',
+  style: 'pop',
+  bpm: 120,
+  beatsPerBar,
+  texture: 'pulse',
+  drums: true,
+  sections: [{ key: 'C major', chords, repeat }],
+});
+
+describe('writtenLoops', () => {
+  it('cuts one and two cycles of the opening pattern from the first and second cycle', () => {
+    expect(writtenLoops(piece('I V vi IV', 4))).toEqual([
+      { start: 0, bars: 4, cycles: 1 },
+      { start: 4, bars: 4, cycles: 1 },
+      { start: 0, bars: 8, cycles: 2 },
+      { start: 4, bars: 8, cycles: 2 },
+    ]);
+  });
+
+  it('counts chord lengths in beats and keeps loops inside the repeats', () => {
+    expect(writtenLoops(piece('I:2 V:2 vi:2 IV:2', 2))).toEqual([
+      { start: 0, bars: 2, cycles: 1 },
+      { start: 2, bars: 2, cycles: 1 },
+      { start: 0, bars: 4, cycles: 2 },
+    ]);
+  });
+
+  it('gives none for a section played once or a pattern of part of a bar', () => {
+    expect(writtenLoops(piece('I V', 1))).toEqual([]);
+    expect(writtenLoops(piece('I:2 V:4', 4))).toEqual([]);
+  });
+});
+
+describe('tonicHeard', () => {
+  it('finds the tonic triad of the main key, sevenths included', () => {
+    expect(tonicHeard(truth)).toBe(true);
+    const noTonic = { ...truth, chords: truth.chords.slice(1) };
+    expect(tonicHeard(noTonic)).toBe(false);
+    const minor = {
+      ...truth,
+      keys: [{ ...truth.keys[0]!, name: 'C minor', mode: 'minor' as const }],
+    };
+    expect(tonicHeard(minor)).toBe(false);
+    const min7 = {
+      ...minor,
+      chords: [{ ...truth.chords[0]!, label: 'C:min7', quality: 'min7' as const }],
+    };
+    expect(tonicHeard(min7)).toBe(true);
   });
 });
