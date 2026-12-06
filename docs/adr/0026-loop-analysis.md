@@ -75,3 +75,22 @@ The first version allowed only powers of two (1, 2, 4, 8, 16 bars). A three-bar 
 On GuitarSet (phone condition, 360 loops per length) the 3-bar loops' bar starts went from F 30.8% to 86.6% and the right tempo first from 55.3% to 79.2%. The extra readings cost the other lengths a little: 2 bars 84.7% → 80.3% tempo first and 95.2% → 91.0% bars (some read three halves too fast), 4 bars 85.3% → 83.9% and 95.2% → 93.7%; 8 bars unchanged. Over all lengths, tempo first 76.4% → 81.6% and bars 76.8% → 91.1%. A score multiplier below 1 for three-bar readings was tried (0.9, 0.8, 0.75): each step gave back about a point on 2-bar loops for four to five points on 3-bar loops, so none was kept.
 
 Known limit: a 12-beat loop is either 3 bars of 4 or 4 bars of 3, at the same tempo and with the same beat lag, so only the 0.7 weight on readings in 3 separates them and 3 bars of 4 always wins. Four bars of 3/4 now read as 3 bars of 4 (bars F on the synthetic set's 4-bar loops 100% → 87.4%, from its pieces in 3/4); the tempo stays right, and the other reading is in `tempoCandidates`. Telling them apart needs a bar-level cue (accents on the downbeat), which the scoring does not have.
+
+## Amendment: keys of the chords heard (2026-12-06)
+
+The first reading put most short-loop key misses down to cuts that never reach the tonic. A closer breakdown of the GuitarSet loops (phone condition) does not bear that out: half the 2-bar loops never hold the tonic chord, yet they are exact or closely related as often as the rest (78.9% against 77.2%). The commonest miss is a key a third away. The pitch profile reads a loop in C major as E minor (major read as the minor key a major third up is the top miss in every style at 4 bars, about 45 of 104), and the chord step only weighs the tracked key's relative, fifths and parallel, so it never sees C major, even in a loop that is a C chord and nothing else. The right key was among those candidates for only 78% of 2-bar and 69% of 4-bar loops.
+
+`refineKeysWithChords` gains an option, `chordKeys`, that adds the key of each major or minor chord heard (a major or major seventh chord as a major key, a minor or minor seventh chord as a minor key) to the candidates. Loops turn it on and weigh the profile 1 instead of 0.5, which an offline sweep found best for 2- and 4-bar loops. `eval:loops`, before → after:
+
+| Phone condition                 | 2 bars      | 3 bars      | 4 bars      | 8 bars      |
+| ------------------------------- | ----------- | ----------- | ----------- | ----------- |
+| GuitarSet, exact or related     | 78.7 → 80.9 | 83.2 → 85.3 | 71.8 → 77.2 | 91.0 → 90.6 |
+| GuitarSet, exact                | 25.9 → 28.8 | 42.7 → 45.0 | 42.3 → 50.4 | 74.2 → 76.6 |
+| Synthetic set, exact or related | 79.1 → 79.2 | 97.2 → 99.4 | 98.9 → 98.9 | 100 → 100   |
+| Synthetic set, exact            | 41.8 → 51.1 | 67.7 → 66.8 | 84.0 → 84.0 | 87.2 → 87.2 |
+
+Roman numerals follow the key (GuitarSet over all lengths 45.1% → 49.0%). Chords, tempo and bars are unchanged.
+
+The file analysis keeps `chordKeys` off. Turned on there, it lifts GuitarSet (key exact 77.5% → 81.9%, close 90.8% → 92.2%, numerals 64.0% → 67.1%), but the D dorian vamp in the synthetic set falls from 100% to 0% (key exact 99.6% → 95.9%) because the vamp's other chord becomes a candidate tonic. Turning it on for files needs a rule that keeps modal vamps.
+
+Short loops still miss the 85% bar on GuitarSet at 2 and 4 bars. What is left is mostly the reference: the key of the whole song, which a two-bar cut from the middle of a 12-bar form does not show. 4-bar cuts start on the tonic chord only 42% of the time. A bonus for a first chord that is the tonic helped loops written as loops (synthetic 2 bars, exact 43.5% → 67.4% in the sweep) but hurt GuitarSet's 4-bar cuts, so it was not kept. Neither scored set has a loop on a dominant-seventh tonic, as blues has, so that case is untested.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Loop key: a short loop's key is chosen from the keys of its own chords as well as the pitch profile's neighbours, so a loop in C major no longer reads as E minor. `refineKeysWithChords` takes a `chordKeys` option; loops turn it on, files do not. On GuitarSet (phone) key exact or related 78.7% → 80.9% at 2 bars, 71.8% → 77.2% at 4 bars, 83.2% → 85.3% at 3 bars, 91.0% → 90.6% at 8; exact on synthetic 2-bar loops 41.8% → 51.1% ([ADR 0026](docs/adr/0026-loop-analysis.md), amendment).
 - Evaluation figures refreshed after the beat work: because chords are cut at the beats, the beat phase and compound steps also moved the GuitarSet chord scores (major/minor 72.8% → 73.5%, numerals 63.2% → 64.0%, cadence F 45.8% → 52.0%, key close 90.3% → 90.8%). The README gains a beat F row (synthetic 99.8%, GuitarSet 71.8%). ADR 0027 records the outcome against the 80% goal.
 - Results header redesigned: the key is the largest thing on it and keeps full strength when uncertain, the tempo comes second, and the uncertainty note is small and grey instead of orange.
 - Waveform background: the analysed file's loudness outline glows behind the page in colour and breathes slowly; text sits on dark translucent panels. Still with reduced motion, absent from print.

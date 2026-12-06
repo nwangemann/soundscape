@@ -194,6 +194,17 @@ describe('refineKeysWithChords', () => {
     expect(merged).toBeCloseTo((parts[0] ?? 0) * (2 / 3) + (parts[1] ?? 0) * (1 / 3), 9);
   });
 
+  it('with chordKeys, can pick a key a third away from the profile', () => {
+    // A loop of C only, read by the profile as E minor: C major is not among E minor's neighbours.
+    const chords = timeline([C, C, C, C]);
+    expect(refineKeysWithChords([segment(4, 'minor')], flat, chords)).not.toMatchObject([
+      segment(0, 'major'),
+    ]);
+    expect(
+      refineKeysWithChords([segment(4, 'minor')], flat, chords, { chordKeys: true }),
+    ).toMatchObject([segment(0, 'major')]);
+  });
+
   it('keeps every confidence within 0–1 and never changes the key it picks', () => {
     const chords = timeline([Am, Dm, E7, Am, Am, F, E7, Am]);
     const sure = refineKeysWithChords([segment(0, 'major')], flat, chords, {

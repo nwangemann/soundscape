@@ -1,5 +1,5 @@
 import type { ChordEstimate, KeyEstimate } from './analysis.ts';
-import type { Chord } from './chord.ts';
+import type { Chord, ChordQuality } from './chord.ts';
 import type { Chromagram } from './chroma.ts';
 import { romanNumeral, tonalityOf, type KeyOf } from './harmony.ts';
 import { pitchClass } from './pitch.ts';
@@ -171,6 +171,12 @@ export interface ChordKeyOptions {
   /** Bonus when the segment's last chord is the candidate's tonic triad. */
   readonly endingWeight?: number;
   /**
+   * Also weigh the key of each major or minor chord heard (C major for a C chord), not only the
+   * tracked key's neighbours. A profile can land a third away (C major read as E minor), where no
+   * neighbour is the right key.
+   */
+  readonly chordKeys?: boolean;
+  /**
    * Score lead over the best other neighbouring key that counts as full confidence. It does not
    * change which key is chosen.
    */
@@ -183,8 +189,17 @@ export const CHORD_KEY_DEFAULTS = {
   diatonicWeight: 1,
   tonicWeight: 1,
   endingWeight: 0.1,
+  chordKeys: false,
   confidenceMargin: 0.5,
 } as const satisfies Required<ChordKeyOptions>;
+
+/** The key a chord of each quality would be the tonic of, for `chordKeys`. */
+const TRIAD_TONALITY: Partial<Record<ChordQuality, KeyOf['tonality']>> = {
+  maj: 'major',
+  maj7: 'major',
+  min: 'minor',
+  min7: 'minor',
+};
 
 /** The keys a profile most often confuses with `key`: itself, relative, a fifth up and down, parallel. */
 export function neighbourKeys(key: KeyOf): KeyOf[] {
@@ -220,10 +235,15 @@ export function refineKeysWithChords(
   chords: readonly ChordEstimate[],
   options: ChordKeyOptions = {},
 ): KeyEstimate[] {
-  const { profile, profileWeight, diatonicWeight, tonicWeight, endingWeight, confidenceMargin } = {
-    ...CHORD_KEY_DEFAULTS,
-    ...options,
-  };
+  const {
+    profile,
+    profileWeight,
+    diatonicWeight,
+    tonicWeight,
+    endingWeight,
+    chordKeys,
+    confidenceMargin,
+  } = { ...CHORD_KEY_DEFAULTS, ...options };
   const { frames, hop } = chromagram;
   const refined = segments.map((segment): KeyEstimate => {
     const inside = chords.filter(
@@ -266,7 +286,16 @@ export function refineKeysWithChords(
       );
     };
     const tracked = { tonic: segment.tonic, tonality: tonalityOf(segment.mode) };
-    const scored = neighbourKeys(tracked).map((key) => ({ key, score: score(key) }));
+    const candidates = neighbourKeys(tracked);
+    if (chordKeys) {
+      for (const c of inside) {
+        const tonality = TRIAD_TONALITY[c.chord.quality];
+        if (!tonality) continue;
+        if (!candidates.some((k) => k.tonic === c.chord.root && k.tonality === tonality))
+          candidates.push({ tonic: c.chord.root, tonality });
+      }
+    }
+    const scored = candidates.map((key) => ({ key, score: score(key) }));
     let best = scored[0] ?? { key: tracked, score: 0 };
     if (inside.length > 0) for (const s of scored) if (s.score > best.score) best = s;
     // Confidence: the winner's lead over the best other neighbour, scaled so `confidenceMargin`
