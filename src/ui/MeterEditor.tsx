@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SegmentedControl } from './SegmentedControl.tsx';
 
 interface MeterEditorProps {
   /** Beats in a bar as it stands now (corrected or detected). */
@@ -32,7 +33,10 @@ export function MeterEditor({
 }: MeterEditorProps) {
   const [meter, setMeter] = useState(beatsPerBar);
   const offered: number[] = [...METERS];
-  if (!offered.includes(beatsPerBar)) offered.push(beatsPerBar);
+  if (!offered.includes(beatsPerBar)) {
+    offered.push(beatsPerBar);
+    offered.sort((a, b) => a - b);
+  }
   return (
     <form
       className="key-editor meter-editor"
@@ -50,16 +54,12 @@ export function MeterEditor({
     >
       <fieldset>
         <legend>Bars</legend>
-        <label>
-          Beats per bar
-          <select value={meter} onChange={(event) => setMeter(Number(event.target.value))}>
-            {offered.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SegmentedControl
+          label="Beats per bar"
+          options={offered}
+          value={meter}
+          onChange={setMeter}
+        />
         <button type="button" onClick={() => onRescale('half')}>
           Half-time
         </button>

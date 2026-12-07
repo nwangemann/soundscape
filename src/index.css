@@ -796,6 +796,115 @@ body {
   gap: 0.5rem;
 }
 
+/* Segmented control (SegmentedControl.tsx): radios in a row, a comet thumb on the checked one. */
+.segmented-field {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.segmented {
+  position: relative;
+  display: flex;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  background: #161b22;
+}
+
+/* The thumb and tail ride the arc; the path's coordinates are the control's padding box. */
+.segmented-thumb,
+.segmented-tail {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--segment);
+  height: var(--height);
+  border-radius: 6px;
+  offset-path: var(--arc);
+  offset-distance: var(--d);
+  offset-rotate: 0deg;
+  pointer-events: none;
+}
+
+.segmented-thumb {
+  background: linear-gradient(180deg, #388bfd, #1f6feb);
+  box-shadow:
+    0 0 10px rgb(88 166 255 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.25);
+  transition: offset-distance 0.5s cubic-bezier(0.5, 0, 0.2, 1);
+}
+
+/* The tail starts with the thumb and arrives 0.3 s after it. */
+.segmented-tail {
+  background: rgb(88 166 255 / 0.55);
+  filter: blur(7px);
+  transform: scale(0.8, 0.6);
+  transition: offset-distance 0.8s cubic-bezier(0.5, 0, 0.2, 1);
+}
+
+@supports not (offset-path: path('M 0 0 L 1 1')) {
+  .segmented-thumb,
+  .segmented-tail {
+    translate: var(--x) 0;
+    transition-property: translate;
+  }
+}
+
+.segmented-option {
+  position: relative;
+  width: var(--segment);
+  height: var(--height);
+  cursor: pointer;
+}
+
+.segmented-option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segmented-option span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: #8b949e;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transition: color 0.2s;
+}
+
+.segmented-option input:checked + span {
+  color: #fff;
+}
+
+.segmented-option:hover input:not(:checked) + span {
+  color: #e6edf3;
+}
+
+.segmented-option input:focus-visible + span {
+  outline: 2px solid #58a6ff;
+  outline-offset: -2px;
+}
+
+/* Reduced motion: a straight path, quickly, and no tail. */
+@media (prefers-reduced-motion: reduce) {
+  .segmented-thumb {
+    offset-path: var(--line);
+    offset-distance: var(--d-line);
+    transition-duration: 0.2s;
+    transition-timing-function: ease-out;
+  }
+
+  .segmented-tail {
+    display: none;
+  }
+}
+
 .timeline {
   display: grid;
   gap: 0.75rem;

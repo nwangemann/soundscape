@@ -83,6 +83,15 @@ Once a file is analysed, its loudness outline glows behind the page: mirrored ba
 - Text never sits straight on the picture: the introduction, the drop box, the results header, the timeline, the circle of fifths, the explanations and the footer are dark translucent panels (`--panel` in `src/index.css`) that blur what is behind them.
 - Before a file is analysed, and while one is being analysed, the background is plain.
 
+## Segmented control
+
+`src/ui/SegmentedControl.tsx` is a one-of-few choice drawn as a row of segments, used for "Beats per bar" in the meter editor. It is for choices with a state to rest on, not for actions, on/off switches or long lists.
+
+- Each segment is a real radio input inside its label, so arrow keys, focus and the accessible names are the browser's own; the group is a `radiogroup` named by its visible label. The input fills the segment, invisible, and the text above it takes no pointer events.
+- A glowing thumb travels to the checked option along a shallow arc (`offset-path`), and a blurred tail follows it and arrives 0.3 s later, like a comet. Both are hidden from assistive technology.
+- `src/ui/segmented.ts` holds the geometry, pure and unit-tested. `arcPath` builds the arc from the option count, segment width and height, so any number of options works. `stopDistances` gives each option's `offset-distance`: equal percentages do not land on equal x along a cubic, so the curve's length is sampled and each stop is the distance at which it passes over its segment's centre. The component passes the path and the checked stop to CSS as custom properties.
+- Under reduced motion the thumb takes a straight line in 0.2 s and the tail is hidden. Where `offset-path` is not supported, the thumb is placed with `translate`.
+
 ## Upload screen
 
 - `src/ui/Upload.tsx`: the whole page is a drop target, so a file dropped beside the box is analysed instead of the browser opening it. The box is the label of a visually hidden file input, so a click or the keyboard opens the file picker. Only the first of several files is used, and new files are refused while an analysis runs.
@@ -155,7 +164,7 @@ The listener can set the key too ([ADR 0017](adr/0017-key-corrections.md)).
 
 The listener can fix the bars, which detection often gets wrong on recordings ([ADR 0024](adr/0024-downbeats-and-meter.md#corrections)).
 
-- The header shows the meter beside the tempo ("117 BPM · 4 beats per bar") as a button that opens `src/ui/MeterEditor.tsx`: beats per bar (2, 3, 4 or 6) with Apply, which keeps the first bar's start; Half-time and Double-time, which act at once; Reset to detected; Close. Escape closes it. The header adds "bars set by you" once the listener has changed them, and, when the detected `barConfidence` is under 0.25, a note that the bar lines are a guess and how to set them (`BARS_GUESS_NOTE` in `src/ui/summary.ts`).
+- The header shows the meter beside the tempo ("117 BPM · 4 beats per bar") as a button that opens `src/ui/MeterEditor.tsx`: beats per bar (2, 3, 4 or 6, as a segmented control; see below) with Apply, which keeps the first bar's start; Half-time and Double-time, which act at once; Reset to detected; Close. Escape closes it. The header adds "bars set by you" once the listener has changed them, and, when the detected `barConfidence` is under 0.25, a note that the bar lines are a guess and how to set them (`BARS_GUESS_NOTE` in `src/ui/summary.ts`).
 - The chord editor has "A bar starts here": a bar starts on the beat nearest the selected chord's start, at the current meter.
 - `correctBars(analysis, { beatsPerBar, anchor })` and `rescaleBeats(analysis, 'half' | 'double')` in `src/core/correction.ts` rebuild the downbeats from the beats (so they stay a subset of them), mark the bars `barsUserSet` and, for `correctBars`, set `barConfidence` to 1. `rescaleBeats` measures the tempo again with `tempoFromBeats`. Chords are untouched.
 - The edits are `setBars`, `rescaleBeats` and `resetBars` in `src/ui/corrections.ts`'s list, applied in order by `applyBarEdits` before the chord and key edits, so "Undo last change" covers them. The bar lines on the timeline and the bars in the printed chart follow.

@@ -84,7 +84,7 @@ test('the bars can be corrected on the sample', async ({ page }) => {
   // Three beats per bar: more, shorter bars.
   await tempo.getByRole('button', { name: /beats per bar/ }).click();
   const editor = page.getByRole('form', { name: 'Edit meter' });
-  await editor.getByLabel('Beats per bar').selectOption('3');
+  await editor.getByRole('radiogroup', { name: 'Beats per bar' }).getByLabel('3').check();
   await editor.getByRole('button', { name: 'Apply' }).click();
   await expect(tempo).toContainText('3 beats per bar');
   await expect(tempo).toContainText('bars set by you');
