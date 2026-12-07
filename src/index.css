@@ -23,7 +23,8 @@ body {
   justify-items: center;
   gap: 1rem;
   min-height: 100dvh;
-  padding: 2rem 1rem;
+  /* The bottom padding keeps the footer clear of the background button. */
+  padding: 2rem 1rem 4.5rem;
   text-align: center;
 }
 
@@ -95,6 +96,28 @@ body {
 .backdrop-layer + .backdrop-layer {
   opacity: 0;
   animation: backdrop-drift 23s ease-in-out infinite alternate;
+}
+
+/* The one button that cycles the background; its label is the current choice. */
+.backdrop-picker {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid rgb(240 246 252 / 0.12);
+  border-radius: 999px;
+  background: var(--panel);
+  backdrop-filter: var(--panel-blur);
+  color: #8b949e;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.backdrop-picker:hover,
+.backdrop-picker:focus-visible {
+  border-color: #58a6ff;
+  color: #e6edf3;
 }
 
 @keyframes backdrop-in {
@@ -1350,7 +1373,8 @@ p.explanation-title {
     color: #000;
   }
 
-  .backdrop {
+  .backdrop,
+  .backdrop-picker {
     display: none;
   }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { barHue, waveformBars } from './waveform.ts';
+import { barHue, waveformBars } from '../waveform.ts';
 
 /** Width of one bar and its gap, in CSS pixels. */
 const BAR_PITCH = 7;

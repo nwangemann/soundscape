@@ -13,7 +13,9 @@ import { ChordChart } from '@/ui/ChordChart.tsx';
 import { ExportActions } from '@/ui/ExportActions.tsx';
 import { ResultsHeader } from '@/ui/ResultsHeader.tsx';
 import { Upload } from '@/ui/Upload.tsx';
-import { WaveformBackdrop } from '@/ui/WaveformBackdrop.tsx';
+import { Backdrop } from '@/ui/backdrops/Backdrop.tsx';
+import { BackdropPicker } from '@/ui/backdrops/BackdropPicker.tsx';
+import { loadBackdrop, saveBackdrop, type BackdropId } from '@/ui/backdrops/choice.ts';
 import { analyzeFile, type ProgressStage } from '@/worker/client.ts';
 import { detectMelody, type MelodyResult } from '@/worker/melody.ts';
 import { melodyLine } from '@/core/melody.ts';
@@ -50,6 +52,11 @@ type MelodyState =
 export function App() {
   const [state, setState] = useState<State>({ kind: 'idle' });
   const audioUrl = useRef<string>(undefined);
+  const [backdrop, setBackdrop] = useState<BackdropId>(() => loadBackdrop(storage()));
+  function chooseBackdrop(next: BackdropId) {
+    setBackdrop(next);
+    saveBackdrop(storage(), next);
+  }
 
   async function onFile(file: File) {
     const rejection = rejectFile(file);
@@ -114,7 +121,7 @@ export function App() {
 
   return (
     <>
-      <WaveformBackdrop envelope={state.kind === 'done' ? state.envelope : undefined} />
+      <Backdrop choice={backdrop} envelope={state.kind === 'done' ? state.envelope : undefined} />
       <Upload
         onFile={(file) => void onFile(file)}
         onSample={() => void onSample()}
@@ -140,8 +147,18 @@ export function App() {
         )}
         {state.kind === 'error' && <p role="alert">{state.message}</p>}
       </Upload>
+      <BackdropPicker choice={backdrop} onChange={chooseBackdrop} />
     </>
   );
+}
+
+/** The page's `localStorage`, or nothing where reading it throws (some privacy settings). */
+function storage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
 }
 
 interface ResultsProps {
