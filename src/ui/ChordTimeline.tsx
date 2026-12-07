@@ -143,8 +143,9 @@ export function ChordTimeline({
         beats: analysis.beats ?? [],
         downbeats: analysis.downbeats,
         chords: analysis.chords ?? NO_CHORDS,
+        beatsPerBar: analysis.beatsPerBar,
       }),
-    [practice, analysis.beats, analysis.downbeats, analysis.chords],
+    [practice, analysis.beats, analysis.downbeats, analysis.chords, analysis.beatsPerBar],
   );
   const [selected, setSelected] = useState<number>();
   const [focused, setFocused] = useState(0);
@@ -249,7 +250,7 @@ export function ChordTimeline({
           return;
         }
         event.preventDefault();
-        player.toggle();
+        practice.toggle();
       }}
     >
       <audio ref={attach} src={audioUrl} controls preload="metadata" aria-label="Playback" />

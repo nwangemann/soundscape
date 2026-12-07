@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  beatPeriod,
   clicksDue,
+  countIn,
   contextTime,
   due,
   HIDDEN_LOOKAHEAD_SECONDS,
@@ -129,5 +131,65 @@ describe('tickFrames', () => {
 
   it('is never under one render quantum', () => {
     expect(tickFrames(8000, 0.001)).toBe(128);
+  });
+});
+
+describe('beatPeriod', () => {
+  it('takes the median gap around the playhead', () => {
+    expect(beatPeriod([0, 0.5, 1, 1.5, 2.6, 3, 3.5], 0.7, 4)).toBeCloseTo(0.5);
+  });
+
+  it('reads the local tempo, not the whole file', () => {
+    const beats = [0, 1, 2, 3, 4, 4.5, 5, 5.5, 6, 6.5];
+    expect(beatPeriod(beats, 0.2, 3)).toBeCloseTo(1);
+    expect(beatPeriod(beats, 5.2, 3)).toBeCloseTo(0.5);
+  });
+
+  it('uses the last gaps past the end of the beats', () => {
+    expect(beatPeriod([0, 1, 2, 2.5, 3], 10, 2)).toBeCloseTo(0.5);
+  });
+
+  it('needs two beats', () => {
+    expect(beatPeriod([], 0, 4)).toBeUndefined();
+    expect(beatPeriod([1], 0, 4)).toBeUndefined();
+  });
+});
+
+describe('countIn', () => {
+  const beats = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4];
+
+  it('plays one bar of beats, the first accented', () => {
+    const plan = countIn({ beats, beatsPerBar: 4, from: 0.5, rate: 1, at: 10 });
+    expect(plan?.clicks.map((c) => c.time)).toEqual([10, 10.5, 11, 11.5]);
+    expect(plan?.clicks.map((c) => c.accent)).toEqual([true, false, false, false]);
+  });
+
+  it('starts the song so its next beat follows the bar', () => {
+    // From a beat: the song starts on the beat after the bar's last click.
+    expect(countIn({ beats, beatsPerBar: 4, from: 0.5, rate: 1, at: 10 })?.start).toBeCloseTo(12);
+    // 0.2 s before a beat: the song starts 0.2 s early, so the beat lands at 12.
+    expect(countIn({ beats, beatsPerBar: 4, from: 0.3, rate: 1, at: 10 })?.start).toBeCloseTo(11.8);
+  });
+
+  it('starts the song when the bar ends from a silent intro', () => {
+    const late = [3, 3.5, 4, 4.5, 5];
+    expect(countIn({ beats: late, beatsPerBar: 4, from: 0, rate: 1, at: 10 })?.start).toBeCloseTo(
+      12,
+    );
+  });
+
+  it('slows with the song', () => {
+    const plan = countIn({ beats, beatsPerBar: 3, from: 0.4, rate: 0.5, at: 2 });
+    expect(plan?.clicks.map((c) => c.time)).toEqual([2, 3, 4]);
+    // The beat 0.1 media seconds ahead is 0.2 s of context time ahead at half speed.
+    expect(plan?.start).toBeCloseTo(4.8);
+  });
+
+  it('counts beats per bar even without downbeats', () => {
+    expect(countIn({ beats, beatsPerBar: 3, from: 1, rate: 1, at: 0 })?.clicks).toHaveLength(3);
+  });
+
+  it('gives no count-in without a tempo', () => {
+    expect(countIn({ beats: [1], beatsPerBar: 4, from: 0, rate: 1, at: 0 })).toBeUndefined();
   });
 });

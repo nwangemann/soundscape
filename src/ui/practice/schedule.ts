@@ -150,3 +150,75 @@ export const lookahead = (hidden: boolean) =>
 /** Audio frames between scheduler ticks: `seconds` at `sampleRate`, at least one render quantum. */
 export const tickFrames = (sampleRate: number, seconds: number) =>
   Math.max(128, Math.round(sampleRate * seconds));
+
+/** The median of `values`, which must not be empty. */
+function median(values: readonly number[]): number {
+  const sorted = values.toSorted((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2
+    ? (sorted[middle] ?? 0)
+    : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+}
+
+/**
+ * The beat period at media time `from`, in media seconds: the median gap between the beats from
+ * the one before `from` over the next `count` gaps (the last `count` gaps near the end of the
+ * file). Undefined with fewer than two beats.
+ */
+export function beatPeriod(
+  beats: readonly number[],
+  from: number,
+  count: number,
+): number | undefined {
+  if (beats.length < 2) return undefined;
+  const gaps = Math.max(1, Math.min(count, beats.length - 1));
+  const first = Math.min(Math.max(0, lowerBound(beats, from) - 1), beats.length - 1 - gaps);
+  const span = beats.slice(first, first + gaps + 1);
+  return median(span.slice(1).map((time, i) => time - (span[i] ?? 0)));
+}
+
+export interface CountInRequest {
+  readonly beats: readonly number[];
+  /** Clicks in the count-in: one bar. */
+  readonly beatsPerBar: number;
+  /** Media time the song will start from. */
+  readonly from: number;
+  /** Playback rate. */
+  readonly rate: number;
+  /** Context time of the first click. */
+  readonly at: number;
+}
+
+export interface CountInPlan {
+  /** Context times, the first accented. */
+  readonly clicks: readonly Click[];
+  /** Context time at which media time `from` should sound. */
+  readonly start: number;
+}
+
+/**
+ * One bar of clicks before the song (ADR 0030): `beatsPerBar` clicks a beat apart at the tempo
+ * around `from`, slowed with the song, the first accented. When the song's next beat is less than
+ * a beat after `from`, the song starts early enough for that beat to fall where the bar's next
+ * click would; otherwise (a playhead in a silent intro, say) it starts when the bar ends.
+ * Undefined without two beats to take a tempo from.
+ */
+export function countIn({
+  beats,
+  beatsPerBar,
+  from,
+  rate,
+  at,
+}: CountInRequest): CountInPlan | undefined {
+  const period = beatPeriod(beats, from, beatsPerBar);
+  if (period === undefined || !(period > 0) || !(rate > 0)) return undefined;
+  const count = Math.max(1, Math.round(beatsPerBar));
+  const step = period / rate;
+  const clicks = Array.from({ length: count }, (_, k) => ({
+    time: at + k * step,
+    accent: k === 0,
+  }));
+  const next = beats[lowerBound(beats, from)];
+  const lead = next !== undefined && next - from <= period ? next - from : 0;
+  return { clicks, start: at + count * step - lead / rate };
+}

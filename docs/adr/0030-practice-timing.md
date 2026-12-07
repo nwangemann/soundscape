@@ -1,4 +1,4 @@
-# 30. Practice timing: a worklet clock for the click
+# 30. Practice timing: a worklet clock for the click, and a count-in
 
 - Status: accepted
 - Date: 2026-12-07
@@ -39,8 +39,21 @@ The same measurement with the worklet:
 
 The browser tests check that the worklet is created and the clicks fall a beat apart, ahead of their time, both with it and with `AudioWorkletNode` removed.
 
+## Count-in
+
+A "Count-in" toggle beside Click (off by default, disabled without beats, not stored) makes Play click one bar before the song starts.
+
+- **One bar, on Play only.** The practice bar's Play and Space on the timeline go through `PracticeAudio.toggle`; with Count-in on and the player paused, it clicks `beatsPerBar` times (the meter as corrected, 4 when unknown, and the same count when the bars are a guess) and then plays. A loop's wrap and a seek while playing never count in: either would stop the music every pass. Pressing Play (now reading Pause) again during the count-in cancels it, and so does any event of the media element (a seek, or playing from the browser's own controls).
+- **It works with Click off.** The count-in is then the only sound before the song. Its clicks go through the click's gain, so the click volume sets them too. The first count-in builds the audio graph, as switching on the click does, inside the listener's press.
+- **The tempo is local and slowed.** `countIn` in `schedule.ts` takes the median gap of the beats around the playhead over one bar (`beatPeriod`) and divides it by the playback rate, so at 50% the count-in is half as fast. The first click is accented and starts 100 ms after the press, so it is never late.
+- **The song's next beat follows the bar.** When the next beat is less than a beat after the playhead, the song starts early by that much (in context time), so the beat lands where a fifth click of a 4-beat bar would. From a silent intro (the next beat further away), the song starts when the bar ends. Below normal speed the clicks move earlier by `stretchLag`, as the click does.
+- **`play()` is timed by a timer.** It is called `START_LATENCY_SECONDS` before the planned start. The count-in follows a press, so the page is showing and its timers run on time. Measured in Chromium (headless, five runs), media time began moving −2 to +4 ms from the `play()` call by the clocks the scheduler reads, so the constant is 0. Output latency is shared by song and click (ADR 0025), so it does not change the gap.
+
+The browser tests check, with Click off, that Play gives one bar of clicks a beat apart (the first accented), that the song's clock does not move until after the last of them and starts within a beat of it, within 30 ms of `play()`; and that Pause during the count-in cancels it.
+
 ## Consequences
 
 - The click and the backing keep time in a hidden tab in Chromium, muted. With sound playing, Chromium throttles less, and Safari and Firefox have their own rules; those cases have not been measured.
+- Whether the count-in leads into the song cleanly by ear, and the start latency in Safari and Firefox, are not measured.
 - The worklet does a few operations per render quantum: its cost was not measured on its own.
 - The media element still decides what is heard when; the worklet's 25 ms is audio time, so the scheduler's cadence no longer depends on the page's timers at all.

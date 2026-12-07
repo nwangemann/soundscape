@@ -15,6 +15,10 @@
  * loop wrap (a seek too), a pause, a rate change, a new loop, new beats or corrected chords cancel
  * what is pending and re-sync. A beat or strike up to 30 ms behind the playhead at a re-sync still
  * sounds at once, so the first beat of a loop is not dropped.
+ *
+ * With Count-in on, Play (`toggle`) first clicks one bar at the tempo and speed, then calls `play()`
+ * early by `START_LATENCY_SECONDS` so the song's next beat follows the bar (ADR 0030). Loop wraps and
+ * seeks never count in. Pressing Play again, a seek or the element playing on its own cancels it.
  */
 import type { ChordEstimate } from '@/core/analysis.ts';
 import { chordStrikes } from '@/core/midi.ts';
@@ -22,6 +26,7 @@ import type { Player } from '../player.ts';
 import {
   clicksDue,
   contextTime,
+  countIn,
   lookahead,
   mediaTime,
   mixGains,
@@ -51,6 +56,13 @@ const CLICK_SECONDS = 0.03;
 const CLICK_HZ = 1000;
 const ACCENT_HZ = 1500;
 const CLICK_PEAK = 0.5;
+/** Context seconds between Play and the count-in's first click, so it is never late. */
+const COUNT_IN_MARGIN_SECONDS = 0.1;
+/**
+ * Context seconds from calling `play()` to the element's first media time sounding, by the clocks
+ * the scheduler reads; measured in Chromium (ADR 0030). `play()` is called this much early.
+ */
+export const START_LATENCY_SECONDS = 0;
 /** Where the click volume starts, 0–1. */
 export const DEFAULT_CLICK_VOLUME = 0.8;
 /** Where the Song ↔ Chords balance starts, 0–100: both at full gain. */
@@ -63,6 +75,10 @@ export interface PracticeAudioSnapshot {
   readonly chords: boolean;
   /** Song ↔ Chords, 0–100. */
   readonly balance: number;
+  /** One bar of clicks before Play. Not stored. */
+  readonly countIn: boolean;
+  /** A count-in is clicking; the song starts when it ends. */
+  readonly countingIn: boolean;
 }
 
 /** What the practice audio plays along to. */
@@ -71,6 +87,8 @@ export interface PracticeMusic {
   readonly downbeats?: readonly number[] | undefined;
   /** The chords as corrected. */
   readonly chords: readonly ChordEstimate[];
+  /** Clicks in a count-in; 4 when not given. */
+  readonly beatsPerBar?: number | undefined;
 }
 
 export interface PracticeAudio {
@@ -84,6 +102,12 @@ export interface PracticeAudio {
   /** Switch the chord backing on or off. Call it from the listener's click: it may start audio. */
   setChords(on: boolean): void;
   setBalance(balance: number): void;
+  setCountIn(on: boolean): void;
+  /**
+   * Play or pause, as `Player.toggle`, but with Count-in on Play counts in first, and pressing it
+   * while counting in cancels. Call it from the listener's click or key: it may start audio.
+   */
+  toggle(): void;
   /** The beats to click on (accented on the downbeats) and the chords to play. */
   setMusic(music: PracticeMusic): void;
   /** Close the audio context. */
@@ -109,6 +133,8 @@ export function createPracticeAudio(player: Player): PracticeAudio {
     clickVolume: DEFAULT_CLICK_VOLUME,
     chords: false,
     balance: DEFAULT_BALANCE,
+    countIn: false,
+    countingIn: false,
   };
   let element: HTMLMediaElement | undefined;
   let graph: Graph | undefined;
@@ -117,6 +143,10 @@ export function createPracticeAudio(player: Player): PracticeAudio {
   let beats: readonly number[] = [];
   let downbeats: readonly number[] | undefined;
   let notes: readonly ScheduledNote[] = [];
+  let beatsPerBar = 4;
+  /** The count-in's clicks and its timer to `play()`, while one runs. */
+  let counting:
+    { envelopes: GainNode[]; timer: ReturnType<typeof setTimeout> | undefined } | undefined;
   let sync: ClockSync | undefined;
   /** Media time up to which everything is scheduled. */
   let scheduledTo = 0;
@@ -182,6 +212,7 @@ export function createPracticeAudio(player: Player): PracticeAudio {
     );
   }
 
+  /** Start one click at context time `when`; disconnecting its envelope silences it. */
   function click(target: Graph, when: number, accent: boolean) {
     const { context } = target;
     const oscillator = context.createOscillator();
@@ -190,9 +221,64 @@ export function createPracticeAudio(player: Player): PracticeAudio {
     envelope.gain.setValueAtTime(CLICK_PEAK, when);
     envelope.gain.exponentialRampToValueAtTime(0.001, when + CLICK_SECONDS);
     oscillator.connect(envelope).connect(target.clickGain);
-    track(oscillator, envelope);
     oscillator.start(when);
     oscillator.stop(when + CLICK_SECONDS);
+    return { oscillator, envelope };
+  }
+
+  /** Stop a running count-in: silence its clicks and forget its `play()`. */
+  function cancelCountIn() {
+    if (!counting) return;
+    clearTimeout(counting.timer);
+    for (const envelope of counting.envelopes) envelope.disconnect();
+    counting = undefined;
+    update({ countingIn: false });
+  }
+
+  /** Click one bar, then play from where the playhead is. */
+  function startCountIn(target: HTMLMediaElement) {
+    const run: NonNullable<typeof counting> = { envelopes: [], timer: undefined };
+    counting = run;
+    update({ countingIn: true });
+    const audio = graph ?? build();
+    const begin = () => {
+      if (counting !== run) return;
+      const rate = target.playbackRate;
+      const now = audio.context.currentTime;
+      const plan = countIn({
+        beats,
+        beatsPerBar,
+        from: target.currentTime,
+        rate,
+        at: now + COUNT_IN_MARGIN_SECONDS,
+      });
+      if (!plan) {
+        cancelCountIn();
+        player.toggle();
+        return;
+      }
+      // The song sounds early by the stretch lag below normal speed, as the click allows for.
+      const lag = CLICK_OFFSET_SECONDS - stretchLag(rate);
+      for (const { time, accent } of plan.clicks) {
+        run.envelopes.push(click(audio, Math.max(now, time + lag), accent).envelope);
+      }
+      const wait = plan.start - START_LATENCY_SECONDS - audio.context.currentTime;
+      run.timer = setTimeout(
+        () => {
+          if (counting !== run) return;
+          counting = undefined;
+          update({ countingIn: false });
+          target.play().catch(() => undefined);
+        },
+        Math.max(0, wait * 1000),
+      );
+    };
+    // Inside the listener's click, so the browser lets the context start; its clock moves after.
+    audio.context.resume().then(begin, () => {
+      if (counting !== run) return;
+      cancelCountIn();
+      player.toggle();
+    });
   }
 
   function tick() {
@@ -221,7 +307,8 @@ export function createPracticeAudio(player: Player): PracticeAudio {
     const window = { loop, from: scheduledTo, to: horizon };
     if (snapshot.click) {
       for (const due of clicksDue({ ...window, beats, downbeats })) {
-        click(graph, at(due.time), due.accent);
+        const sound = click(graph, at(due.time), due.accent);
+        track(sound.oscillator, sound.envelope);
       }
     }
     if (snapshot.chords) {
@@ -263,6 +350,8 @@ export function createPracticeAudio(player: Player): PracticeAudio {
   }
 
   function onMediaEvent() {
+    // Our own play() clears the count-in first, so any event during one is the listener's.
+    cancelCountIn();
     resync();
     tick();
   }
@@ -285,6 +374,7 @@ export function createPracticeAudio(player: Player): PracticeAudio {
         unsubscribe();
         for (const type of MEDIA_EVENTS) target.removeEventListener(type, onMediaEvent);
         if (element === target) element = undefined;
+        cancelCountIn();
         resync();
       };
     },
@@ -311,13 +401,28 @@ export function createPracticeAudio(player: Player): PracticeAudio {
       update({ balance });
       applyGains();
     },
+    setCountIn(on) {
+      if (on === snapshot.countIn) return;
+      if (!on) cancelCountIn();
+      update({ countIn: on });
+    },
+    toggle() {
+      if (counting) {
+        cancelCountIn();
+        return;
+      }
+      if (element?.paused && snapshot.countIn && beats.length > 1) startCountIn(element);
+      else player.toggle();
+    },
     setMusic(music) {
+      beatsPerBar = music.beatsPerBar ?? 4;
       beats = music.beats;
       downbeats = music.downbeats;
       notes = chordStrikes(music.chords, music.beats);
       resync();
     },
     dispose() {
+      cancelCountIn();
       stopTimer();
       resync();
       graph?.context.close().catch(() => undefined);
