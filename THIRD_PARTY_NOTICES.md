@@ -20,8 +20,8 @@ npm dependencies and their licences are listed in [docs/dependencies.md](docs/de
 
 ## Background techniques from CodeFronts
 
-- **Files:** the `.backdrop-dots` rules in `src/index.css`, drawn by `src/ui/backdrops/DotGrid.tsx`.
-- **What:** the technique and key values of the [Animated Dot Grid Pattern](https://codefronts.com/motion/css-background-animations/animated-dot-grid-pattern/) demo: three tiled `radial-gradient` dot layers at 26 px and larger tiles drifting by one tile per 26 s loop, a brighter copy masked by a 115° stripe sweeping over 9 s, and a radial edge fade.
-- **Changes:** written fresh for this app: its colours, no density or motion options, a palette glow in place of the demo's, and no motion under reduced motion.
+- **Files:** the `.backdrop-dots` and `.backdrop-spot` rules in `src/index.css`, drawn by `src/ui/backdrops/DotGrid.tsx` and `src/ui/backdrops/Spotlight.tsx`.
+- **What:** the technique and key values of the [Animated Dot Grid Pattern](https://codefronts.com/motion/css-background-animations/animated-dot-grid-pattern/) demo: three tiled `radial-gradient` dot layers at 26 px and larger tiles drifting by one tile per 26 s loop, a brighter copy masked by a 115° stripe sweeping over 9 s, and a radial edge fade. The technique of the [Cursor Spotlight Follow Effect](https://codefronts.com/motion/css-background-animations/cursor-spotlight-follow-effect/) demo: the pointer writes two `@property`-registered percentages that CSS eases, a beam and a masked reveal layer share that position, and an idle orbit runs until the pointer moves.
+- **Changes:** written fresh for this app: its colours, no density or motion options on the dots, a palette glow in place of the dot demo's, the spotlight's photograph replaced by a brighter grid over a colour wash (the app makes no requests to other hosts), and no motion under reduced motion.
 - **Credit:** CodeFronts, codefronts.com.
 - **Licence:** MIT, as stated on the demo page.

@@ -171,6 +171,114 @@ body {
   }
 }
 
+/*
+ * Spotlight: the pointer writes --spot-x and --spot-y; registered as percentages, they ease.
+ * A faint grid, a brighter coloured grid uncovered only inside the beam, the beam itself and
+ * a vignette. After the cursor spotlight on codefronts.com (MIT, see THIRD_PARTY_NOTICES.md).
+ */
+@property --spot-x {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 50%;
+}
+
+@property --spot-y {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 50%;
+}
+
+.backdrop-spot {
+  --spot-r: clamp(220px, 30vmax, 520px);
+  background: #07080c;
+  transition:
+    --spot-x 0.45s ease-out,
+    --spot-y 0.45s ease-out;
+}
+
+.backdrop-spot.backdrop-spot-idle {
+  animation:
+    backdrop-in 1.6s ease-out both,
+    backdrop-spot-orbit 16s ease-in-out infinite;
+}
+
+.backdrop-spot > div {
+  position: absolute;
+  inset: 0;
+}
+
+.backdrop-spot-grid,
+.backdrop-spot-reveal {
+  background-size: 48px 48px;
+}
+
+.backdrop-spot-grid {
+  background-image:
+    linear-gradient(rgb(240 246 252 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(240 246 252 / 0.035) 1px, transparent 1px);
+}
+
+/* Always there, but seen only through the beam: brighter lines over a violet and teal wash. */
+.backdrop-spot-reveal {
+  background-image:
+    linear-gradient(rgb(200 215 255 / 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(200 215 255 / 0.14) 1px, transparent 1px),
+    radial-gradient(circle at 25% 30%, rgb(124 92 255 / 0.34), transparent 55%),
+    radial-gradient(circle at 75% 70%, rgb(40 190 170 / 0.3), transparent 55%),
+    radial-gradient(circle at 70% 20%, rgb(88 166 255 / 0.22), transparent 50%);
+  background-size:
+    48px 48px,
+    48px 48px,
+    100% 100%,
+    100% 100%,
+    100% 100%;
+  -webkit-mask-image: radial-gradient(
+    circle var(--spot-r) at var(--spot-x) var(--spot-y),
+    #000 0 40%,
+    transparent 72%
+  );
+  mask-image: radial-gradient(
+    circle var(--spot-r) at var(--spot-x) var(--spot-y),
+    #000 0 40%,
+    transparent 72%
+  );
+}
+
+.backdrop-spot-beam {
+  background: radial-gradient(
+    circle var(--spot-r) at var(--spot-x) var(--spot-y),
+    rgb(88 166 255 / 0.13),
+    transparent 70%
+  );
+}
+
+.backdrop-spot-vignette {
+  background: radial-gradient(ellipse at center, transparent 45%, rgb(0 0 0 / 0.55) 100%);
+}
+
+@keyframes backdrop-spot-orbit {
+  0%,
+  100% {
+    --spot-x: 28%;
+    --spot-y: 32%;
+  }
+
+  25% {
+    --spot-x: 72%;
+    --spot-y: 26%;
+  }
+
+  50% {
+    --spot-x: 76%;
+    --spot-y: 70%;
+  }
+
+  75% {
+    --spot-x: 26%;
+    --spot-y: 66%;
+  }
+}
+
 /* The one button that cycles the background; its label is the current choice. */
 .backdrop-picker {
   position: fixed;
@@ -224,6 +332,11 @@ body {
   .backdrop-dots-field,
   .backdrop-dots-sweep {
     animation: none;
+  }
+
+  /* The spotlight rests at the centre and follows the pointer without easing. */
+  .backdrop-spot {
+    transition: none;
   }
 
   /* Still, the sweep would sit as one bright stripe: leave the plain field. */

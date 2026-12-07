@@ -17,6 +17,10 @@ test('the background button cycles, wraps and is remembered', async ({ page }) =
   await expect(page.locator('.backdrop-dots')).toBeVisible();
 
   await button.click();
+  await expect(button).toHaveText('Background: Spotlight');
+  await expect(page.locator('.backdrop-spot')).toBeVisible();
+
+  await button.click();
   await expect(button).toHaveText('Background: Off');
   await expect(page.locator('.backdrop')).toHaveCount(0);
 
@@ -24,6 +28,7 @@ test('the background button cycles, wraps and is remembered', async ({ page }) =
   await expect(button).toHaveText('Background: Waveform');
   await expect(canvases).toHaveCount(4);
 
+  await button.click();
   await button.click();
   await button.click();
   await page.reload();
@@ -78,4 +83,28 @@ test('Dots holds still under reduced motion', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.backdrop-dots-field')).toHaveCSS('animation-name', 'none');
   await expect(page.locator('.backdrop-dots-sweep')).toBeHidden();
+});
+
+test('Spotlight follows the mouse and orbits while it rests', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.addInitScript("localStorage.setItem('soundscape.backdrop', 'spotlight')");
+  await page.goto('/');
+  const spot = page.locator('.backdrop-spot');
+  await expect(spot).toHaveAttribute('aria-hidden', 'true');
+  await expect(spot).toHaveCSS('pointer-events', 'none');
+  await expect(spot).toHaveClass(/backdrop-spot-idle/);
+
+  await page.mouse.move(250, 600);
+  await expect(spot).toHaveAttribute('style', /--spot-x: 25%;.*--spot-y: 75%;/);
+  await expect(spot).not.toHaveClass(/backdrop-spot-idle/);
+});
+
+test('Spotlight does not orbit under reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript("localStorage.setItem('soundscape.backdrop', 'spotlight')");
+  await page.goto('/');
+  const spot = page.locator('.backdrop-spot');
+  await expect(spot).toBeVisible();
+  await expect(spot).not.toHaveClass(/backdrop-spot-idle/);
+  await expect(spot).toHaveCSS('transition-duration', '0s');
 });
