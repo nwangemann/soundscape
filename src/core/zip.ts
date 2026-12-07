@@ -222,7 +222,7 @@ async function inflate(data: Uint8Array, limit: number): Promise<Uint8Array> {
       'This browser can’t unzip files. Export the score as uncompressed MusicXML (.musicxml) instead.',
     );
   }
-  const stream = new Blob([data as BlobPart])
+  const stream = new Blob([data.slice()])
     .stream()
     .pipeThrough(new DecompressionStream('deflate-raw'));
   const reader = stream.getReader();
