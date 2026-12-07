@@ -69,7 +69,7 @@ export function Upload({ onFile, busy, onSample, children }: UploadProps) {
         <input
           className="visually-hidden"
           type="file"
-          accept="audio/*,.flac,.opus,.m4a,.aiff,.aif,.caf,.mid,.midi,.musicxml,.xml"
+          accept="audio/*,.flac,.opus,.m4a,.aiff,.aif,.caf,.mid,.midi,.musicxml,.mxl,.xml"
           aria-label="Audio or score file"
           disabled={busy}
           onChange={(event) => {

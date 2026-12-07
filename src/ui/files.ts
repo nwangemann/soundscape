@@ -33,21 +33,24 @@ const AUDIO_EXTENSIONS = new Set([
 
 const MIDI_EXTENSIONS = new Set(['mid', 'midi']);
 /** `.xml` too: older notation programs (Finale, Sibelius) export MusicXML under it. */
-const MUSICXML_EXTENSIONS = new Set(['musicxml', 'xml']);
+const MUSICXML_EXTENSIONS = new Set(['musicxml', 'xml', 'mxl']);
 const MUSICXML_TYPE = 'application/vnd.recordare.musicxml+xml';
-/** Compressed MusicXML, a zip archive, not read yet. */
+/** Compressed MusicXML (.mxl), a zip archive; the worker unzips it. */
 const MXL_TYPE = 'application/vnd.recordare.musicxml';
 
 /**
- * Which score format a file is, by its MIME type or extension: a Standard MIDI File or
- * uncompressed MusicXML. `undefined` for anything else, audio included.
+ * Which score format a file is, by its MIME type or extension: a Standard MIDI File or MusicXML,
+ * plain or compressed (the worker tells those two apart by the bytes). `undefined` for anything
+ * else, audio included.
  */
 export function scoreFormat(file: Pick<FileInfo, 'name' | 'type'>): ScoreFormat | undefined {
   const ext = extension(file.name);
   if (file.type === 'audio/midi' || file.type === 'audio/x-midi' || MIDI_EXTENSIONS.has(ext)) {
     return 'midi';
   }
-  if (file.type === MUSICXML_TYPE || MUSICXML_EXTENSIONS.has(ext)) return 'musicxml';
+  if (file.type === MUSICXML_TYPE || file.type === MXL_TYPE || MUSICXML_EXTENSIONS.has(ext)) {
+    return 'musicxml';
+  }
   return undefined;
 }
 
@@ -65,9 +68,6 @@ function extension(name: string): string {
  */
 export function rejectFile(file: FileInfo): string | undefined {
   if (file.size === 0) return `${file.name} is empty.`;
-  if (extension(file.name) === 'mxl' || file.type === MXL_TYPE) {
-    return `${file.name} is compressed MusicXML, which can't be read yet. Export it as uncompressed MusicXML (.musicxml) instead.`;
-  }
   const audioType = file.type.startsWith('audio/') || file.type === 'video/mp4';
   if (!audioType && !AUDIO_EXTENSIONS.has(extension(file.name)) && !scoreFormat(file))
     return `${file.name} doesn't look like an audio, MIDI or MusicXML file. Try a WAV, MP3, M4A, FLAC, OGG, MIDI or MusicXML file.`;

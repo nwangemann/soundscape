@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { readMidi } from '../src/core/midi.ts';
+import { writeZip } from '../src/testset/zip.ts';
 import { renderClip, renderMidiClip, renderMusicXmlClip } from './clip.ts';
 
 const clip = renderClip('pop-01-g-axis');
@@ -591,23 +592,74 @@ test('a MusicXML score is analysed from its notes and plays them back', async ({
   await expect(timeline.locator('audio')).toHaveAttribute('src', /^blob:/);
 });
 
-test('a broken MusicXML file and a compressed one get plain messages', async ({ page }) => {
+/** An .mxl as notation programs write it: mimetype stored first, then the container, then the score. */
+async function mxl(score: Buffer, { encrypted = false } = {}) {
+  const container =
+    '<?xml version="1.0" encoding="UTF-8"?><container><rootfiles>' +
+    '<rootfile full-path="score.musicxml" media-type="application/vnd.recordare.musicxml+xml"/>' +
+    '</rootfiles></container>';
+  const zip = await writeZip([
+    { name: 'mimetype', data: 'application/vnd.recordare.musicxml', method: 'store' },
+    { name: 'META-INF/container.xml', data: container },
+    { name: 'score.musicxml', data: new Uint8Array(score), encrypted },
+  ]);
+  return Buffer.from(zip);
+}
+
+test('a compressed MusicXML score (.mxl) is analysed and plays back', async ({ page }) => {
+  const score = renderMusicXmlClip('pop-01-g-axis');
+  await page.goto('/');
+  await page.getByLabel('Audio or score file').setInputFiles({
+    name: `${score.piece.id}.mxl`,
+    mimeType: 'application/vnd.recordare.musicxml',
+    buffer: await mxl(score.xml),
+  });
+
+  const header = page.getByRole('status', { name: 'Analysis results' });
+  await expect(header).toBeVisible({ timeout: 30_000 });
+  await expect(header.getByRole('definition')).toHaveText([
+    /^G major/,
+    `${score.piece.bpm} BPM · ${score.piece.beatsPerBar ?? 4} beats per bar`,
+    /^\d+(?:\.\d)? s$/,
+  ]);
+  const timeline = page.getByRole('region', { name: 'Chord timeline' });
+  const names = timeline.getByRole('list', { name: 'Chords' }).locator('.chord-name');
+  await expect(names.first()).toHaveText('G');
+  expect(await names.allTextContents()).toEqual(expect.arrayContaining(['G', 'D', 'Em', 'C']));
+  await expect(timeline.locator('audio')).toHaveAttribute('src', /^blob:/);
+});
+
+test('broken MusicXML files, plain and compressed, get plain messages', async ({ page }) => {
   await page.goto('/');
   const input = page.getByLabel('Audio or score file');
+  const alert = page.getByRole('alert');
   await input.setInputFiles({
     name: 'broken.musicxml',
     mimeType: 'application/vnd.recordare.musicxml+xml',
     buffer: Buffer.from('<score-partwise><part id="P1">'),
   });
-  await expect(page.getByRole('alert')).toContainText(
-    "broken.musicxml couldn't be read as a MusicXML file.",
-  );
+  await expect(alert).toContainText("broken.musicxml couldn't be read as a MusicXML file.");
+  await expect(input).toBeEnabled();
+
   await input.setInputFiles({
     name: 'song.mxl',
     mimeType: 'application/vnd.recordare.musicxml',
     buffer: Buffer.from([0x50, 0x4b, 3, 4]),
   });
-  await expect(page.getByRole('alert')).toContainText('song.mxl is compressed MusicXML');
+  await expect(alert).toHaveText(
+    "song.mxl couldn't be read as a MusicXML file. The archive is damaged or incomplete.",
+  );
+  await expect(input).toBeEnabled();
+
+  const score = renderMusicXmlClip('pop-01-g-axis');
+  await input.setInputFiles({
+    name: 'locked.mxl',
+    mimeType: '',
+    buffer: await mxl(score.xml, { encrypted: true }),
+  });
+  await expect(alert).toHaveText(
+    "locked.mxl couldn't be read as a MusicXML file. The archive is password-protected, which can’t be read. Save it again without a password.",
+  );
 });
 
 test('the chords print as a chart and download as MIDI, made on the device', async ({

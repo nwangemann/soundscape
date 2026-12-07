@@ -31,19 +31,19 @@ describe('rejectFile', () => {
     expect(scoreFormat(file('song.wav', 'audio/wav'))).toBeUndefined();
   });
 
-  it('accepts uncompressed MusicXML and explains that .mxl is not read yet', () => {
+  it('accepts MusicXML, plain or compressed (.mxl)', () => {
     const types = [
       file('song.musicxml'),
       file('Song.XML', 'text/xml'),
       file('x', 'application/vnd.recordare.musicxml+xml'),
+      file('song.mxl'),
+      file('SONG.MXL', 'application/zip'),
+      file('x', 'application/vnd.recordare.musicxml'),
     ];
     for (const f of types) {
       expect(rejectFile(f)).toBeUndefined();
       expect(scoreFormat(f)).toBe('musicxml');
     }
-    expect(rejectFile(file('song.mxl'))).toBe(
-      "song.mxl is compressed MusicXML, which can't be read yet. Export it as uncompressed MusicXML (.musicxml) instead.",
-    );
   });
 
   it('rejects an empty file', () => {
@@ -79,6 +79,10 @@ describe('describeError', () => {
     const xml = { name: 'ScoreError', message: 'The MusicXML file has no pitched notes.' };
     expect(describeError(xml, file('rests.musicxml'), 'reading')).toBe(
       "rests.musicxml couldn't be read as a MusicXML file. The MusicXML file has no pitched notes.",
+    );
+    const zip = { name: 'ScoreError', message: 'The archive is damaged or incomplete.' };
+    expect(describeError(zip, file('song.mxl'), 'reading')).toBe(
+      "song.mxl couldn't be read as a MusicXML file. The archive is damaged or incomplete.",
     );
   });
 
