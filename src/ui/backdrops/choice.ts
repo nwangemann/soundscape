@@ -6,6 +6,7 @@ export const BACKDROPS = [
   { id: 'waveform', label: 'Waveform' },
   { id: 'dots', label: 'Dots' },
   { id: 'spotlight', label: 'Spotlight' },
+  { id: 'ring', label: 'Ring' },
   { id: 'off', label: 'Off' },
 ] as const;
 

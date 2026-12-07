@@ -21,6 +21,10 @@ test('the background button cycles, wraps and is remembered', async ({ page }) =
   await expect(page.locator('.backdrop-spot')).toBeVisible();
 
   await button.click();
+  await expect(button).toHaveText('Background: Ring');
+  await expect(page.locator('.backdrop-ring-panel')).toHaveCount(8);
+
+  await button.click();
   await expect(button).toHaveText('Background: Off');
   await expect(page.locator('.backdrop')).toHaveCount(0);
 
@@ -28,6 +32,7 @@ test('the background button cycles, wraps and is remembered', async ({ page }) =
   await expect(button).toHaveText('Background: Waveform');
   await expect(canvases).toHaveCount(4);
 
+  await button.click();
   await button.click();
   await button.click();
   await button.click();
@@ -107,4 +112,21 @@ test('Spotlight does not orbit under reduced motion', async ({ page }) => {
   await expect(spot).toBeVisible();
   await expect(spot).not.toHaveClass(/backdrop-spot-idle/);
   await expect(spot).toHaveCSS('transition-duration', '0s');
+});
+
+test('Ring shows from page load, as decoration only, and holds still under reduced motion', async ({
+  page,
+}) => {
+  await page.addInitScript("localStorage.setItem('soundscape.backdrop', 'ring')");
+  await page.goto('/');
+  const ring = page.locator('.backdrop-ring');
+  await expect(ring).toBeVisible();
+  await expect(ring).toHaveAttribute('aria-hidden', 'true');
+  await expect(ring).toHaveCSS('pointer-events', 'none');
+  await expect(ring.locator('.backdrop-ring-panel')).toHaveCount(8);
+  const spin = ring.locator('.backdrop-ring-spin');
+  await expect(spin).toHaveCSS('animation-name', 'backdrop-ring-turn');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(spin).toHaveCSS('animation-name', 'none');
 });
