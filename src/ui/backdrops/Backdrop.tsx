@@ -1,5 +1,6 @@
 import type { BackdropId } from './choice.ts';
 import { DotGrid } from './DotGrid.tsx';
+import { Ripple } from './Ripple.tsx';
 import { Ring } from './Ring.tsx';
 import { Spotlight } from './Spotlight.tsx';
 import { WaveformBackdrop } from './WaveformBackdrop.tsx';
@@ -24,6 +25,8 @@ export function Backdrop({
       return <Spotlight />;
     case 'ring':
       return <Ring />;
+    case 'ripple':
+      return <Ripple />;
     case 'off':
       return null;
   }

@@ -336,6 +336,131 @@ body {
   }
 }
 
+/*
+ * Ripple: water made of a deep gradient, two caustic layers drifting over 40 s and a sheen
+ * crossing every 15 s, with no photograph and no SVG filter. A press sends out three rings
+ * (0, 0.13 and 0.27 s apart) that grow and fade as their edge thins. After the water ripple on
+ * codefronts.com (MIT, see THIRD_PARTY_NOTICES.md).
+ */
+.backdrop-water {
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 60% at 25% 20%, rgb(40 120 170 / 0.32), transparent 70%),
+    radial-gradient(ellipse 70% 60% at 80% 85%, rgb(110 80 220 / 0.24), transparent 70%),
+    linear-gradient(170deg, #06141f, #071019 55%, #0b0a1c);
+}
+
+.backdrop-water > div {
+  position: absolute;
+  inset: 0;
+}
+
+.backdrop-water > .backdrop-water-caustics {
+  /* Larger than the window, so the drift never shows an edge. */
+  inset: -20%;
+  background-image:
+    repeating-radial-gradient(
+      circle at 30% 40%,
+      transparent 0 30px,
+      rgb(140 220 255 / 0.05) 38px,
+      transparent 46px 90px
+    ),
+    repeating-radial-gradient(
+      circle at 72% 62%,
+      transparent 0 44px,
+      rgb(170 150 255 / 0.045) 54px,
+      transparent 64px 130px
+    );
+  filter: blur(3px);
+  animation: backdrop-water-drift 40s ease-in-out infinite alternate;
+}
+
+.backdrop-water-sheen {
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgb(180 230 255 / 0.06) 48%,
+    rgb(255 255 255 / 0.09) 50%,
+    rgb(180 230 255 / 0.06) 52%,
+    transparent 65%
+  );
+  background-size: 300% 100%;
+  animation: backdrop-water-sheen 15s linear infinite;
+}
+
+.backdrop-ripple {
+  position: absolute;
+  translate: -50% -50%;
+}
+
+.backdrop-ripple,
+.backdrop-ripple::before,
+.backdrop-ripple::after {
+  border: 2px solid rgb(190 235 255 / 0.55);
+  border-radius: 50%;
+  box-shadow:
+    0 0 18px rgb(120 210 255 / 0.25),
+    inset 0 0 18px rgb(120 210 255 / 0.2);
+  scale: 0;
+  /* The ring shoots out and slows; it fades on its own, slower curve, so it is seen spreading. */
+  animation:
+    backdrop-ripple-grow 1.5s cubic-bezier(0.16, 1, 0.3, 1) both,
+    backdrop-ripple-fade 1.5s ease-in both;
+}
+
+.backdrop-ripple::before,
+.backdrop-ripple::after {
+  position: absolute;
+  inset: -2px;
+  content: '';
+}
+
+.backdrop-ripple::before {
+  animation-delay: 0.13s;
+}
+
+.backdrop-ripple::after {
+  animation-delay: 0.27s;
+}
+
+@keyframes backdrop-ripple-grow {
+  from {
+    border-width: 3px;
+    scale: 0;
+  }
+
+  to {
+    border-width: 0.5px;
+    scale: 1;
+  }
+}
+
+@keyframes backdrop-ripple-fade {
+  from {
+    opacity: 0.9;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes backdrop-water-drift {
+  to {
+    transform: translate(4%, -3%) rotate(4deg);
+  }
+}
+
+@keyframes backdrop-water-sheen {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0% 0;
+  }
+}
+
 /* The one button that cycles the background; its label is the current choice. */
 .backdrop-picker {
   position: fixed;
@@ -388,6 +513,12 @@ body {
   .backdrop-layer + .backdrop-layer,
   .backdrop-dots-field,
   .backdrop-dots-sweep {
+    animation: none;
+  }
+
+  /* The water is still; no rings spawn (Ripple.tsx). */
+  .backdrop-water > .backdrop-water-caustics,
+  .backdrop-water-sheen {
     animation: none;
   }
 

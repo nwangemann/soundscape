@@ -25,6 +25,10 @@ test('the background button cycles, wraps and is remembered', async ({ page }) =
   await expect(page.locator('.backdrop-ring-panel')).toHaveCount(8);
 
   await button.click();
+  await expect(button).toHaveText('Background: Ripple');
+  await expect(page.locator('.backdrop-water')).toBeVisible();
+
+  await button.click();
   await expect(button).toHaveText('Background: Off');
   await expect(page.locator('.backdrop')).toHaveCount(0);
 
@@ -32,10 +36,7 @@ test('the background button cycles, wraps and is remembered', async ({ page }) =
   await expect(button).toHaveText('Background: Waveform');
   await expect(canvases).toHaveCount(4);
 
-  await button.click();
-  await button.click();
-  await button.click();
-  await button.click();
+  for (let i = 0; i < 5; i++) await button.click();
   await page.reload();
   await expect(button).toHaveText('Background: Off');
 });
@@ -129,4 +130,53 @@ test('Ring shows from page load, as decoration only, and holds still under reduc
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(spin).toHaveCSS('animation-name', 'none');
+});
+
+test('Ripple: a press sends out one burst that clears itself; a drag leaves a wake', async ({
+  page,
+}) => {
+  await page.addInitScript("localStorage.setItem('soundscape.backdrop', 'ripple')");
+  await page.goto('/');
+  const water = page.locator('.backdrop-water');
+  await expect(water).toHaveAttribute('aria-hidden', 'true');
+  await expect(water).toHaveCSS('pointer-events', 'none');
+  const ripples = page.locator('.backdrop-ripple');
+
+  await page.mouse.click(60, 60);
+  await expect(ripples).toHaveCount(1);
+  await expect(ripples).toHaveCount(0, { timeout: 2_000 });
+
+  // A drag on bare background leaves a burst every ~72 px.
+  await page.mouse.move(40, 600);
+  await page.mouse.down();
+  await page.mouse.move(340, 600, { steps: 10 });
+  await page.mouse.up();
+  expect(await ripples.count()).toBeGreaterThanOrEqual(4);
+  await expect(ripples).toHaveCount(0, { timeout: 2_500 });
+});
+
+test('Ripple: a drag that starts on a slider makes one burst, not a trail', async ({ page }) => {
+  await page.addInitScript("localStorage.setItem('soundscape.backdrop', 'ripple')");
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  // The app's own range input (the audio element's built-in seek bar keeps its presses).
+  const slider = page.locator('input[type=range]').first();
+  await expect(slider).toBeVisible({ timeout: 30_000 });
+  await slider.scrollIntoViewIfNeeded();
+  const box = await slider.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width / 2 + 300, box!.y + box!.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.locator('.backdrop-ripple')).toHaveCount(1);
+});
+
+test('Ripple is still and spawns nothing under reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript("localStorage.setItem('soundscape.backdrop', 'ripple')");
+  await page.goto('/');
+  await expect(page.locator('.backdrop-water-caustics')).toHaveCSS('animation-name', 'none');
+  await page.mouse.click(60, 60);
+  await expect(page.locator('.backdrop-ripple')).toHaveCount(0);
 });
