@@ -1,6 +1,6 @@
 // Score an analyzer on the rendered test set: key, chords (MajMin WCSR), numerals, cadences,
 // tempo, beats, downbeats and meter, sections and speed.
-// Usage: npm run eval [-- --analyzer core|oracle|bars44|constant] [--set testset] [--json results.json]
+// Usage: npm run eval [-- --analyzer core|oracle|bars44|constant|midi|musicxml|mxl] [--set testset] [--json results.json]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -77,7 +77,7 @@ for (const entry of index.pieces) {
   const truth = JSON.parse(readFileSync(join(values.set, entry.truth), 'utf8')) as GroundTruth;
   const audio = loadAudio(join(values.set, entry.audio));
   const started = performance.now();
-  const analysis = analyzer(audio, truth);
+  const analysis = await analyzer(audio, truth);
   const analysisSeconds = (performance.now() - started) / 1000;
   rows.push({
     id: entry.id,

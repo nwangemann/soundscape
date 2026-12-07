@@ -1,17 +1,49 @@
 import { analyze, analyzeScore, type Analysis, type Audio } from '../core/analysis.ts';
 import { readMidi } from '../core/midi.ts';
+import { readMxl } from '../core/mxl.ts';
 import { readMusicXml } from '../core/musicxml.ts';
 import { arrange } from '../testset/arrange.ts';
 import { midiFromArrangement } from '../testset/midi.ts';
 import { musicXmlFromArrangement } from '../testset/musicxml.ts';
 import { PIECES } from '../testset/pieces.ts';
+import { writeZip } from '../testset/zip.ts';
 import { LEAD_IN_SECONDS } from '../testset/score.ts';
 import { findCadences, labelNumerals } from '../core/harmony.ts';
 import type { GroundTruth } from '../testset/score.ts';
 import { referenceCadences, referenceNumerals } from './metrics.ts';
 
-/** Something the harness can score. Only the oracle looks at the ground truth. */
-export type Analyzer = (audio: Audio, truth: GroundTruth) => Analysis;
+/**
+ * Something the harness can score. Only the oracle looks at the ground truth. Async for paths
+ * that unpack a file first (`mxl`).
+ */
+export type Analyzer = (audio: Audio, truth: GroundTruth) => Analysis | Promise<Analysis>;
+
+/** The synthetic piece's arrangement as an uncompressed MusicXML score in its meter. */
+function pieceMusicXml(truth: GroundTruth, analyzer: string): string {
+  const piece = PIECES.find((p) => p.id === truth.id);
+  if (!piece) {
+    throw new Error(`The ${analyzer} analyzer needs a synthetic test piece, not ${truth.id}`);
+  }
+  return musicXmlFromArrangement(
+    arrange(piece, truth),
+    piece.bpm,
+    piece.beatsPerBar,
+    LEAD_IN_SECONDS,
+  );
+}
+
+/** A MusicXML score zipped as notation programs save `.mxl`: mimetype stored, container, score. */
+function zipMxl(xml: string): Promise<Uint8Array> {
+  const container =
+    '<?xml version="1.0" encoding="UTF-8"?><container><rootfiles>' +
+    '<rootfile full-path="score.musicxml" media-type="application/vnd.recordare.musicxml+xml"/>' +
+    '</rootfiles></container>';
+  return writeZip([
+    { name: 'mimetype', data: 'application/vnd.recordare.musicxml', method: 'store' },
+    { name: 'META-INF/container.xml', data: container },
+    { name: 'score.musicxml', data: xml },
+  ]);
+}
 
 export const ANALYZERS = {
   /** The real analysis in `src/core`. */
@@ -38,18 +70,16 @@ export const ANALYZERS = {
    * The MusicXML path, as `midi` but written as an uncompressed MusicXML score in the piece's
    * meter (notes across bar lines tied, drums as an unpitched part). Synthetic pieces only.
    */
-  musicxml: (_audio, truth) => {
-    const piece = PIECES.find((p) => p.id === truth.id);
-    if (!piece) {
-      throw new Error(`The musicxml analyzer needs a synthetic test piece, not ${truth.id}`);
-    }
-    const xml = musicXmlFromArrangement(
-      arrange(piece, truth),
-      piece.bpm,
-      piece.beatsPerBar,
-      LEAD_IN_SECONDS,
-    );
-    return shiftAnalysis(analyzeScore(readMusicXml(xml)), LEAD_IN_SECONDS);
+  musicxml: (_audio, truth) =>
+    shiftAnalysis(analyzeScore(readMusicXml(pieceMusicXml(truth, 'musicxml'))), LEAD_IN_SECONDS),
+
+  /**
+   * The compressed MusicXML path: the `musicxml` score zipped as an `.mxl` and read back through
+   * the zip reader. Must score exactly as `musicxml`. Synthetic pieces only.
+   */
+  mxl: async (_audio, truth) => {
+    const bytes = await zipMxl(pieceMusicXml(truth, 'mxl'));
+    return shiftAnalysis(analyzeScore(await readMxl(bytes)), LEAD_IN_SECONDS);
   },
 
   /** Copies the ground truth, so it must score 100%: a check on the harness itself. */

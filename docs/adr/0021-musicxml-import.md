@@ -22,7 +22,7 @@ MusicXML is how notation programs (MuseScore, Finale, Sibelius, Dorico) exchange
   - Repeats, voltas, D.C. and D.S. are not expanded: the music is read once, as written.
 - **Bytes.** UTF-8 by default, UTF-16 by its byte-order mark. A zip signature gets its own message ("Compressed MusicXML (.mxl) is not supported yet…").
 - **In the app.** The upload accepts `.musicxml`, `.xml` (older programs export under it) and `application/vnd.recordare.musicxml+xml`. The worker's MIDI request became `analyze-score` with a `format` (`midi` or `musicxml`); both formats share the analysis and the synth playback. A `.mxl` file is refused before reading, with a plain message to export uncompressed MusicXML. A file that does not parse says so ("song.musicxml couldn't be read as a MusicXML file. …"). The file input's label now reads "Audio or score file".
-- **`.mxl` later.** Reading it needs an unzip (DEFLATE). `DecompressionStream('deflate-raw')` exists in browsers and Node 24, which might avoid a dependency, but it is asynchronous while `src/core` readers are synchronous. Decide when someone asks for it.
+- **`.mxl` later.** Reading it needs an unzip (DEFLATE). `DecompressionStream('deflate-raw')` exists in browsers and Node 24, which might avoid a dependency, but it is asynchronous while `src/core` readers are synchronous. Decide when someone asks for it. (Done in [ADR 0031](0031-compressed-musicxml.md): `.mxl` is now read, and the intake refusal above is gone.)
 
 ## Consequences
 
