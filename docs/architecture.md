@@ -68,24 +68,37 @@ Notes for the melody come from Spotify's Basic Pitch model on TensorFlow.js ([AD
 
 `@spotify/basic-pitch` declares TF.js 3, which hangs in a worker; `package.json` forces 4.22 with an `overrides` entry.
 
-## Waveform background
+## Backgrounds
 
-Once a file is analysed, its loudness outline glows behind the page: mirrored bars across the whole window, coloured along the length of the file. It is decoration only, hidden from assistive technology and from print, and it takes no pointer events.
+The page background is a choice of six: Waveform (the default), Dots, Spotlight, Ring, Ripple and Off ([ADR 0029](adr/0029-selectable-backgrounds.md)). Every background is decoration only: one fixed layer behind the page, hidden from assistive technology and from print, taking no pointer events, and still under reduced motion. It draws no images and fetches nothing.
 
-- `src/ui/backdrops/` holds the page backgrounds. `choice.ts` lists them in cycle order (Waveform, the default, then Dots, Spotlight, Ring, Ripple and Off), and `BackdropPicker.tsx` is one button, fixed bottom-right, whose label is the current choice and whose click moves to the next. The choice is kept in `localStorage` under `soundscape.backdrop`, on the device only; an unknown value or storage that throws reads as Waveform. `Backdrop.tsx` renders the chosen one.
+### Picker
+
+- `src/ui/backdrops/choice.ts` lists the backgrounds in cycle order, pure and unit-tested. `BackdropPicker.tsx` is one button, fixed bottom-right, whose label is the current choice ("Background: Dots") and whose click moves to the next, wrapping after Off. The choice is kept in `localStorage` under `soundscape.backdrop`, on the device only; an unknown value or storage that throws reads as Waveform. `App` holds the choice and `Backdrop.tsx` renders the chosen one.
+
+### Dots, Spotlight, Ring and Ripple
+
 - `src/ui/backdrops/DotGrid.tsx` is three empty layers styled by `.backdrop-dots` in `index.css`: tiled dot gradients at three scales drifting one tile per loop, a brighter copy seen through a sweeping diagonal stripe, a palette glow and a faded edge. It shows from page load, before any file; under reduced motion it holds still and drops the sweep.
 - `src/ui/backdrops/Spotlight.tsx` is a light over a faint grid that uncovers a brighter, coloured grid inside its beam (`.backdrop-spot`). While it is chosen, a passive `pointermove` listener on the window writes the mouse or pen position as `--spot-x` and `--spot-y`; CSS registers both with `@property` and eases them over 0.45 s. After 5 s without movement, on touch and when the pointer leaves the window, a 16 s CSS orbit takes over. Under reduced motion there is no orbit and no easing: the light rests at the centre until the pointer moves.
 - `src/ui/backdrops/Ring.tsx` is eight translucent gradient cards on a circle, each placed once with `rotateY(i × 45°) translateZ(r)`; only the ring turns (tilted −8°, once per 34 s), and its centre sits one radius back so the nearest card is drawn at its own size (`.backdrop-ring`). The cards are small and the radius comes from the window's width, so they orbit past the centred column of text rather than standing behind it; over results the panels cover all but the edges, so it is not dimmed. Under reduced motion it holds still, turned −18°.
 - `src/ui/backdrops/Ripple.tsx` is water (`.backdrop-water`): a deep gradient, two soft caustic layers drifting over 40 s and a sheen every 15 s, with no image and no SVG filter. While it is chosen, a passive `pointerdown` listener on the window sends three rings out from any press (460 px, 1.5 s, 0.13 s apart), drawn in the fixed layer behind the panels. A drag that began on bare background, not on a panel or a control, leaves smaller bursts every 72 px, so scrubbing a slider makes one burst rather than a trail; touch gets the press only. Bursts are DOM nodes added and removed outside React state, at most 12 at a time, each removed once its last ring ends. Under reduced motion the water is still and no rings spawn.
+
+### Waveform
+
+Once a file is analysed, its loudness outline glows behind the page: mirrored bars across the whole window, coloured along the length of the file.
+
 - `src/ui/backdrops/WaveformBackdrop.tsx` paints the bars on canvases fixed behind the page, once per file and per window size. Each of two colour palettes has a sharp canvas and a quarter-size copy that CSS blurs into the glow. The glow is not drawn with canvas shadows: several hundred of them on a full-window canvas made the browser drop the canvas's drawing context.
 - `src/ui/waveform.ts` holds the geometry, pure and unit-tested: `waveformBars` gives each bar the loudest envelope value in its span, lifted by a curve so quiet passages stay visible, and `barHue` gives its colour.
 - Motion is CSS only, over the finished picture: the bars "breathe" (a slow change of height and brightness), and the second palette fades in and out over the first so the colours drift. Only `transform` and `opacity` are animated. With the system's reduced-motion setting the picture stays still.
-- Text never sits straight on the picture: the introduction, the drop box, the results header, the timeline, the circle of fifths, the explanations and the footer are dark translucent panels (`--panel` in `src/index.css`) that blur what is behind them.
-- Before a file is analysed, and while one is being analysed, the background is plain.
+- Before a file is analysed, and while one is being analysed, it draws nothing; the other backgrounds show from page load.
+
+### Panels
+
+- Text never sits straight on a background: the introduction, the drop box, the results header, the timeline, the circle of fifths, the explanations and the footer are dark translucent panels (`--panel` in `src/index.css`) that blur what is behind them.
 
 ## Segmented control
 
-`src/ui/SegmentedControl.tsx` is a one-of-few choice drawn as a row of segments, used for "Beats per bar" in the meter editor. It is for choices with a state to rest on, not for actions, on/off switches or long lists.
+`src/ui/SegmentedControl.tsx` is a one-of-few choice drawn as a row of segments, used for "Beats per bar" in the meter editor. It is for choices with a state to rest on, not for actions, on/off switches or long lists ([ADR 0029](adr/0029-selectable-backgrounds.md)).
 
 - Each segment is a real radio input inside its label, so arrow keys, focus and the accessible names are the browser's own; the group is a `radiogroup` named by its visible label. The input fills the segment, invisible, and the text above it takes no pointer events.
 - A glowing thumb travels to the checked option along a shallow arc (`offset-path`), and a blurred tail follows it and arrives 0.3 s later, like a comet. Both are hidden from assistive technology.
