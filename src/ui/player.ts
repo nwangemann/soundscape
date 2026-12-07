@@ -37,6 +37,8 @@ export interface Player {
   attach(element: PlayerElement): () => void;
   subscribe(listener: () => void): () => void;
   getSnapshot(): PlayerSnapshot;
+  /** Media time now, read from the element (the snapshot's time is a frame old while playing). */
+  now(): number;
   seek(seconds: number): void;
   /** Play when paused, pause when playing. */
   toggle(): void;
@@ -191,6 +193,7 @@ export function createPlayer(options: PlayerOptions = {}): Player {
       return () => listeners.delete(listener);
     },
     getSnapshot: () => snapshot,
+    now: () => element?.currentTime ?? snapshot.time,
     seek(seconds) {
       if (snapshot.loop && !keepsLoop(seconds, snapshot.loop)) update({ loop: undefined });
       moveTo(seconds);

@@ -96,7 +96,9 @@ Since detection will often place the bars wrongly on recordings (above), the lis
 - **A bar starts here** in the chord editor: the beat nearest the chord's start becomes a downbeat, and bars run both ways from it at the current meter.
 - **Half-time** and **Double-time** in the meter editor, for a tracker that locked onto double or half the felt pulse: half keeps every other beat, on the phase that holds the first downbeat; double adds a beat midway between each pair. The tempo is measured again from the new beats (falling back to the old tempo halved or doubled when fewer than four are left), beats per bar is kept, and the downbeats are rebuilt from the first one, so a half-time bar lasts twice as long.
 
-`correctBars` and `rescaleBeats` in `src/core/correction.ts` do the work; bars the listener placed have `barConfidence: 1` and `barsUserSet`, and the header says "bars set by you". "Reset to detected" puts back the detected tempo, beats and bars. When the detected `barConfidence` is under 0.25 and the listener has not set the bars, the header says the bar lines are a guess and how to set them.
+- **Tap** in the meter editor (added later, [ADR 0030](0030-practice-timing.md#tap-tempo)): tapping along with the song lays the beats on a uniform grid at the tapped tempo and phase.
+
+`correctBars`, `rescaleBeats` and `retimeBeats` in `src/core/correction.ts` do the work; bars the listener placed have `barConfidence: 1` and `barsUserSet`, and the header says "bars set by you". "Reset to detected" puts back the detected tempo, beats and bars. When the detected `barConfidence` is under 0.25 and the listener has not set the bars, the header says the bar lines are a guess and how to set them.
 
 Bars are derived only from beats, so every correction keeps downbeats a subset of `beats`. Chords stay as they are: they are placed in time, not on beats. Bar lines on the timeline and the bars in the printed chart follow the corrected bars at once.
 

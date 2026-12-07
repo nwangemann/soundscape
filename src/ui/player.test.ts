@@ -82,6 +82,15 @@ describe('createPlayer', () => {
     expect(player.getSnapshot()).toMatchObject({ time: 3, duration: 30, rate: 0.5 });
   });
 
+  it('reads media time now from the element, between frames', () => {
+    const player = createPlayer(fakeFrames());
+    expect(player.now()).toBe(0);
+    const element = new FakeElement();
+    player.attach(element);
+    element.currentTime = 7.25;
+    expect(player.now()).toBe(7.25);
+  });
+
   it('follows the duration once metadata loads', () => {
     const { player, element } = setup();
     element.duration = 33;

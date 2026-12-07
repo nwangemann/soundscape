@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tap tempo ([ADR 0030](docs/adr/0030-practice-timing.md#tap-tempo)): "Tap" in the meter editor. Tap along with the song while it plays (at any speed); from the fourth tap that agrees, the beats, tempo, bar lines and click follow your taps. Stray taps are dropped, a run of taps is one undo step, and Reset to detected puts the tracker's beats back.
 - Count-in ([ADR 0030](docs/adr/0030-practice-timing.md#count-in)): a "Count-in" toggle beside the click makes Play click one bar first (the first click accented) at the song's tempo and the current speed, then starts the song so its next beat follows the bar. It works with the click off, only on Play (never on loop wraps or seeks), and pressing Pause during it cancels it.
 - The click and the chord backing keep time in a hidden tab. Their scheduler was driven by a timer, which browsers run once a second in a hidden tab (once a minute after five minutes), so clicks came late and in pairs; measured in Chromium, muted, 45 of 55 clicks in 30 s hidden were late. An AudioWorklet now drives it from the audio thread (2 of 65 late, both at the loop's restart), with the timer as the fallback where AudioWorklet is missing. While hidden, sounds are queued 1.5 s ahead instead of 0.2 s ([ADR 0030](docs/adr/0030-practice-timing.md)).
 - The meter editor's "Beats per bar" is a segmented control instead of a drop-down: one segment per meter, with a glowing thumb that arcs to the chosen one and a blurred tail that follows it. Arrow keys move the choice; with reduced motion the thumb moves straight and quickly.

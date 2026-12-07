@@ -556,3 +556,59 @@ test('a teaching card on the sample plays its example and its place', async ({ p
   expect(now).toBeGreaterThanOrEqual(start - 0.05);
   expect(now).toBeLessThan(start + 2);
 });
+
+// Presses the meter editor's Tap button six times, 600 ms apart (a string: no DOM types here).
+const TAP_SIX = `new Promise((done) => {
+  const tap = [...document.querySelectorAll('form[aria-label="Edit meter"] button')].find(
+    (button) => button.textContent === 'Tap',
+  );
+  let left = 6;
+  const press = () => {
+    tap.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    if (--left > 0) setTimeout(press, 600);
+    else done();
+  };
+  press();
+})`;
+
+/** Longer than the meter editor's pause that starts a new run of taps. */
+const TAP_RESET_MS = 2_500;
+
+// Tap tempo: four taps or more at a known interval while the song plays set the tempo; undo
+// puts the detected one back.
+test('tapping the beat sets the tempo on the sample', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  const header = page.getByRole('status', { name: 'Analysis results' });
+  const tempo = header.getByRole('definition').nth(1);
+  await expect(tempo).toHaveText(/^11[67] BPM/, { timeout: 30_000 });
+  await tempo.getByRole('button', { name: /beats per bar/ }).click();
+  const editor = page.getByRole('form', { name: 'Edit meter' });
+  const tap = editor.getByRole('button', { name: 'Tap' });
+
+  // Paused, a tap asks for the song; playing, it counts up to four.
+  await tap.click();
+  await expect(editor).toContainText('Play the song, then tap along');
+
+  const practice = page.getByRole('group', { name: 'Practice' });
+  await practice.getByRole('button', { name: 'Play' }).click();
+  await expect(practice.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await tap.click();
+  await expect(editor).toContainText('Keep tapping: 1 of 4');
+  await page.waitForTimeout(TAP_RESET_MS);
+  // 100 BPM: six taps 600 ms apart, timed in the page, since a click from the test takes a
+  // varying time of its own.
+  await page.evaluate(TAP_SIX);
+  await practice.getByRole('button', { name: 'Pause' }).click();
+  await expect(tempo).toHaveText(/^(98|99|100|101|102) BPM/);
+  await expect(tempo).toContainText('bars set by you');
+  await expect(editor).toContainText(/Tapped (98|99|100|101|102) BPM from 6 taps/);
+
+  // The run of taps is one undo step.
+  await page
+    .getByRole('region', { name: 'Chord timeline' })
+    .getByRole('button', { name: 'Undo last change' })
+    .click();
+  await expect(tempo).toHaveText(/^11[67] BPM/);
+  await expect(tempo).not.toContainText('set by you');
+});

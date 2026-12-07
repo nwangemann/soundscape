@@ -204,7 +204,13 @@ function Results({ name, audioUrl, analysis, seconds, melody }: ResultsProps) {
   }
   return (
     <>
-      <ResultsHeader fileName={name} analysis={corrected} seconds={seconds} onCorrect={correct} />
+      <ResultsHeader
+        fileName={name}
+        analysis={corrected}
+        seconds={seconds}
+        onCorrect={correct}
+        tapTime={() => (player.getSnapshot().playing ? player.now() : undefined)}
+      />
       <ExportActions fileName={name} analysis={corrected} />
       <ChordTimeline
         audioUrl={audioUrl}

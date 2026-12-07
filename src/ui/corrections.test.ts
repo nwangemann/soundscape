@@ -103,6 +103,20 @@ describe('correctedAnalysis', () => {
     expect(reset.chords?.[2]).toMatchObject({ userSet: true });
   });
 
+  it('lays the beats on a tapped grid, one run of taps one undo step', () => {
+    const run = [
+      { kind: 'retimeBeats', taps: [1, 1.6, 2.2, 2.8] },
+      { kind: 'retimeBeats', taps: [1, 1.6, 2.2, 2.8, 3.4] },
+    ] as const;
+    const edits = run.reduce<readonly ChordEdit[]>(correctionsReducer, [{ kind: 'resetBars' }]);
+    expect(edits).toEqual([{ kind: 'resetBars' }, run[1]]);
+    expect(correctedAnalysis(DETECTED, edits).tempo).toBeCloseTo(100, 9);
+    // A new run is a new step.
+    const next = correctionsReducer(edits, { kind: 'retimeBeats', taps: [5, 5.5, 6, 6.5] });
+    expect(next).toHaveLength(3);
+    expect(correctionsReducer(next, { kind: 'undo' })).toEqual(edits);
+  });
+
   it('undo drops a bar edit like any other', () => {
     const edits = correctionsReducer([{ kind: 'resetBars' }], { kind: 'undo' });
     expect(edits).toEqual([]);

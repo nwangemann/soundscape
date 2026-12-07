@@ -8,14 +8,15 @@ import {
   correctKey,
   reharmonize,
   rescaleBeats,
+  retimeBeats,
   type BarChoice,
   type KeyChoice,
 } from '@/core/correction.ts';
 
 /**
  * One correction: set the chord at `index` (null for no chord), or put the detected one back;
- * the same for the key segment at `index`; place the bars, halve or double the beat, or put the
- * detected beats and bars back.
+ * the same for the key segment at `index`; place the bars, halve or double the beat, lay the beats
+ * on a tapped grid (media times of the taps), or put the detected beats and bars back.
  */
 export type ChordEdit =
   | { readonly kind: 'set'; readonly index: number; readonly chord: Chord | null }
@@ -24,16 +25,30 @@ export type ChordEdit =
   | { readonly kind: 'resetKey'; readonly index: number }
   | ({ readonly kind: 'setBars' } & BarChoice)
   | { readonly kind: 'rescaleBeats'; readonly scale: 'half' | 'double' }
+  | { readonly kind: 'retimeBeats'; readonly taps: readonly number[] }
   | { readonly kind: 'resetBars' };
 
 export type CorrectionAction = ChordEdit | { readonly kind: 'undo' };
 
-/** Edits in the order they were made; undo drops the last one, so a reset can be undone too. */
+/**
+ * Edits in the order they were made; undo drops the last one, so a reset can be undone too. Each
+ * tap after the fourth sends the taps so far again: a run of taps (the same first tap) replaces
+ * its own last edit, so one run is one undo step.
+ */
 export function correctionsReducer(
   edits: readonly ChordEdit[],
   action: CorrectionAction,
 ): readonly ChordEdit[] {
-  return action.kind === 'undo' ? edits.slice(0, -1) : [...edits, action];
+  if (action.kind === 'undo') return edits.slice(0, -1);
+  const last = edits.at(-1);
+  if (
+    action.kind === 'retimeBeats' &&
+    last?.kind === 'retimeBeats' &&
+    last.taps[0] === action.taps[0]
+  ) {
+    return [...edits.slice(0, -1), action];
+  }
+  return [...edits, action];
 }
 
 /** The detected chords with the edits applied in order. */
@@ -71,6 +86,7 @@ export function applyBarEdits(detected: Analysis, edits: readonly ChordEdit[]): 
   return edits.reduce<Analysis>((analysis, edit) => {
     if (edit.kind === 'setBars') return correctBars(analysis, edit);
     if (edit.kind === 'rescaleBeats') return rescaleBeats(analysis, edit.scale);
+    if (edit.kind === 'retimeBeats') return retimeBeats(analysis, edit.taps);
     return edit.kind === 'resetBars' ? detected : analysis;
   }, detected);
 }

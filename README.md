@@ -16,7 +16,7 @@
 - **Explains it.** A panel describes borrowed chords, secondary dominants, key changes and cadences in plain words. Each explanation opens a short "Why this works" lesson with an example to hear, and a circle of fifths follows the music as it plays.
 - **Shows its confidence.** Uncertain chords are shaded, and an uncertain chord or key is flagged in words, naming the rival reading ("G minor, the relative minor, fits almost as well").
 - **Lets you correct it.** Click a chord, the key or the meter to change it; numerals, cadences and explanations update at once, with undo.
-- **Helps you practise.** Loop a section or a run of chords, slow down to half speed at pitch, add a click track or a simple chord backing in time with the recording, and count in one bar before playing.
+- **Helps you practise.** Loop a section or a run of chords, slow down to half speed at pitch, add a click track or a simple chord backing in time with the recording, count in one bar before playing, and tap the beat when the detected tempo is wrong.
 - **Reads scores too.** MIDI and MusicXML files are analysed exactly, from their notes.
 - **Exports.** Print a chord chart (or save it as PDF) and download the chords as a MIDI file.
 - **Looks like the song, or not.** The shape of the recording glows behind the page as a slowly breathing waveform. A button in the corner swaps it for a drifting dot grid, a spotlight that follows the mouse, a turning ring of glass cards, water that ripples where you press, or a plain page; every background holds still when the system asks for reduced motion.

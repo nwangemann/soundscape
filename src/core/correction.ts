@@ -223,3 +223,83 @@ export function rescaleBeats(analysis: Analysis, scale: 'half' | 'double'): Anal
       anchor >= 0 && { downbeats: barsFrom(rescaled, meter, anchor), barsUserSet: true }),
   };
 }
+
+/** Fewest kept taps that set a tempo. */
+export const MIN_TAPS = 4;
+/** A tap gap further than this share from the median gap is a stray tap. */
+const TAP_TOLERANCE = 0.4;
+
+/** The median of `values`, which must not be empty. */
+function median(values: readonly number[]): number {
+  const sorted = values.toSorted((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2
+    ? (sorted[middle] ?? 0)
+    : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+}
+
+/** A beat grid read from taps: its period and where a beat falls, in seconds. */
+export interface TapGrid {
+  readonly period: number;
+  /** A beat time, from 0 up to the period. */
+  readonly phase: number;
+  /** The taps kept. */
+  readonly kept: number;
+}
+
+/**
+ * The beat grid a listener tapped (ADR 0030): the median gap between taps gives the period, and a
+ * gap more than 40% off it marks a stray tap, whose gaps are dropped. The phase is the circular
+ * mean of the kept taps against the period. Taps are media times (seconds into the recording),
+ * so taps at any playback speed give the recording's own tempo. Undefined with fewer than
+ * `MIN_TAPS` taps kept.
+ */
+export function tapGrid(taps: readonly number[]): TapGrid | undefined {
+  const sorted = taps.toSorted((a, b) => a - b);
+  const gaps = sorted.slice(1).map((tap, i) => tap - (sorted[i] ?? 0));
+  if (gaps.length === 0) return undefined;
+  const typical = median(gaps);
+  if (!(typical > 0)) return undefined;
+  const fits = gaps.map((gap) => Math.abs(gap - typical) <= TAP_TOLERANCE * typical);
+  // A tap is kept when a gap on either side of it fits.
+  const kept = sorted.filter((_, i) => fits[i - 1] === true || fits[i] === true);
+  if (kept.length < MIN_TAPS) return undefined;
+  const period = median(gaps.filter((_, i) => fits[i]));
+  let x = 0;
+  let y = 0;
+  for (const tap of kept) {
+    const angle = (2 * Math.PI * tap) / period;
+    x += Math.cos(angle);
+    y += Math.sin(angle);
+  }
+  const turn = Math.atan2(y, x) / (2 * Math.PI);
+  const phase = (((turn % 1) + 1) % 1) * period;
+  // A phase a rounding error short of the period is a beat at zero.
+  return { period, phase: period - phase < 1e-9 ? 0 : phase, kept: kept.length };
+}
+
+/**
+ * The analysis with a beat grid tapped by the listener, for when the tracker found the wrong
+ * tempo or phase: uniform beats at the tapped period and phase from the start of the recording
+ * to its end (the last beat, chord or tap), the tempo from the period, and beats per bar kept
+ * with the first bar on the new beat nearest the old first bar, as `rescaleBeats` does. A uniform
+ * grid ignores tempo drift; untapped, the tracker's beats stay. Chords are untouched. Fewer than
+ * `MIN_TAPS` kept taps change nothing.
+ */
+export function retimeBeats(analysis: Analysis, taps: readonly number[]): Analysis {
+  const grid = tapGrid(taps);
+  if (!grid) return analysis;
+  const end = Math.max(analysis.beats?.at(-1) ?? 0, analysis.chords?.at(-1)?.end ?? 0, ...taps);
+  const count = Math.floor((end - grid.phase) / grid.period) + 1;
+  const beats = Array.from({ length: Math.max(0, count) }, (_, i) => grid.phase + i * grid.period);
+  const meter = analysis.beatsPerBar;
+  const firstBar = analysis.downbeats?.[0] ?? beats[0] ?? 0;
+  const anchor = nearestBeat(beats, firstBar);
+  return {
+    ...analysis,
+    beats,
+    tempo: 60 / grid.period,
+    ...(meter !== undefined && anchor >= 0 && { downbeats: barsFrom(beats, meter, anchor) }),
+    barsUserSet: true,
+  };
+}

@@ -24,6 +24,8 @@ interface ResultsHeaderProps {
   readonly seconds: number;
   /** Records a key or bar correction in the same undoable list as the chord corrections. */
   readonly onCorrect: Dispatch<CorrectionAction>;
+  /** Media time now while the song plays, else undefined: for tap tempo. */
+  readonly tapTime: () => number | undefined;
 }
 
 /**
@@ -33,7 +35,13 @@ interface ResultsHeaderProps {
  * when it appears. Under it, "Change key" opens a key editor, the meter opens a meter editor, and
  * a line offers a key when the listener's chord corrections fit another one better.
  */
-export function ResultsHeader({ fileName, analysis, seconds, onCorrect }: ResultsHeaderProps) {
+export function ResultsHeader({
+  fileName,
+  analysis,
+  seconds,
+  onCorrect,
+  tapTime,
+}: ResultsHeaderProps) {
   const key = summarizeKeys(analysis.keys);
   const [editing, setEditing] = useState(false);
   const [editingMeter, setEditingMeter] = useState(false);
@@ -103,6 +111,8 @@ export function ResultsHeader({ fileName, analysis, seconds, onCorrect }: Result
                 })
               }
               onRescale={(scale) => onCorrect({ kind: 'rescaleBeats', scale })}
+              tapTime={tapTime}
+              onTaps={(taps) => onCorrect({ kind: 'retimeBeats', taps })}
               onReset={() => onCorrect({ kind: 'resetBars' })}
               onClose={() => setEditingMeter(false)}
             />

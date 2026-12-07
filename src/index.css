@@ -796,6 +796,16 @@ body {
   gap: 0.5rem;
 }
 
+.meter-tap {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.meter-tap p {
+  margin: 0;
+}
+
 /* Segmented control (SegmentedControl.tsx): radios in a row, a comet thumb on the checked one. */
 .segmented-field {
   display: flex;

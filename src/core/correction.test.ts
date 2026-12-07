@@ -8,7 +8,9 @@ import {
   mergeRepeats,
   reharmonize,
   rescaleBeats,
+  retimeBeats,
   suggestKey,
+  tapGrid,
 } from './correction';
 
 const maj = (root: number): Chord => ({ root, quality: 'maj' });
@@ -238,5 +240,69 @@ describe('rescaleBeats', () => {
   it('changes nothing with fewer than two beats', () => {
     const one: Analysis = { tempo: 100, beats: [0] };
     expect(rescaleBeats(one, 'double')).toBe(one);
+  });
+});
+
+describe('tapGrid', () => {
+  it('reads the period and phase of steady taps', () => {
+    const grid = tapGrid([10.1, 10.6, 11.1, 11.6, 12.1]);
+    expect(grid?.period).toBeCloseTo(0.5, 9);
+    expect(grid?.phase).toBeCloseTo(0.1, 9);
+    expect(grid?.kept).toBe(5);
+  });
+
+  it('drops a stray tap and keeps the grid', () => {
+    const grid = tapGrid([1, 1.5, 1.75, 2, 2.5, 3, 3.5].toReversed());
+    expect(grid?.period).toBeCloseTo(0.5, 9);
+    expect(grid?.phase).toBeCloseTo(0, 9);
+    expect(grid?.kept).toBe(6);
+  });
+
+  it('averages jittery taps around the beat', () => {
+    const grid = tapGrid([2.02, 2.49, 3.01, 3.48, 4.0]);
+    expect(grid?.period).toBeCloseTo(0.5, 1);
+    expect(Math.min(grid?.phase ?? 1, 0.5 - (grid?.phase ?? 1))).toBeLessThan(0.04);
+  });
+
+  it('needs four taps that agree', () => {
+    expect(tapGrid([1, 1.5, 2])).toBeUndefined();
+    expect(tapGrid([1, 1.5, 2.6, 4])).toBeUndefined();
+    expect(tapGrid([3, 3, 3, 3])).toBeUndefined();
+    expect(tapGrid([])).toBeUndefined();
+  });
+});
+
+describe('retimeBeats', () => {
+  it('lays a uniform grid over the recording at the tapped tempo', () => {
+    // The tracker found 120 BPM; the listener taps 100 BPM (0.6 s), 0.2 s into each beat.
+    const out = retimeBeats(BARRED, [3.2, 3.8, 4.4, 5]);
+    expect(out.tempo).toBeCloseTo(100, 9);
+    expect(out.beats?.[0]).toBeCloseTo(0.2, 9);
+    const gaps = (out.beats ?? []).slice(1).map((b, i) => b - (out.beats?.[i] ?? 0));
+    for (const gap of gaps) expect(gap).toBeCloseTo(0.6, 9);
+    // To the end of the recording: the last beat, chord or tap.
+    expect(out.beats?.at(-1)).toBeLessThanOrEqual(5.5);
+    expect(out.beats?.at(-1)).toBeGreaterThan(5.5 - 0.6);
+    expect(out.chords).toBe(BARRED.chords);
+    expect(out.barsUserSet).toBe(true);
+  });
+
+  it('keeps beats per bar, the first bar on the beat nearest the old one', () => {
+    const late = { ...BARRED, downbeats: [1.2, 3.2, 5.2] };
+    const out = retimeBeats(late, [0.1, 0.7, 1.3, 1.9]);
+    expect(out.beatsPerBar).toBe(4);
+    expect(out.downbeats?.[0]).toBeCloseTo(1.3, 9);
+    expect(out.downbeats?.[1]).toBeCloseTo(3.7, 9);
+  });
+
+  it('reads taps at half speed in media time as the recording tempo', () => {
+    // At 50% a listener tapping every second of their time taps every 0.5 s of the recording.
+    const out = retimeBeats(BARRED, [1, 1.5, 2, 2.5, 3]);
+    expect(out.tempo).toBeCloseTo(120, 9);
+  });
+
+  it('changes nothing with too few taps', () => {
+    expect(retimeBeats(BARRED, [1, 1.5, 2])).toBe(BARRED);
+    expect(retimeBeats(BARRED, [1, 1.5, 2.6, 4])).toBe(BARRED);
   });
 });

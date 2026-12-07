@@ -1,4 +1,4 @@
-# 30. Practice timing: a worklet clock for the click, and a count-in
+# 30. Practice timing: a worklet clock, a count-in and tap tempo
 
 - Status: accepted
 - Date: 2026-12-07
@@ -51,9 +51,23 @@ A "Count-in" toggle beside Click (off by default, disabled without beats, not st
 
 The browser tests check, with Click off, that Play gives one bar of clicks a beat apart (the first accented), that the song's clock does not move until after the last of them and starts within a beat of it, within 30 ms of `play()`; and that Pause during the count-in cancels it.
 
+## Tap tempo
+
+When the tracker finds the wrong tempo or puts the beats on the "and", the listener can tap the beat. "Tap" sits in the meter editor beside Half-time and Double-time, and it corrects the beat the same way they do: as an edit in the undoable list.
+
+- **Taps are media times.** Each tap reads the element's `currentTime` (`Player.now()`), so a tap at 50% speed lands where it does in the recording, and taps at any speed give the recording's own tempo. Taps count only while the song plays. Tapping slowed down is easier, and it is the reason taps are not wall-clock times.
+- **The grid.** `tapGrid` in `src/core/correction.ts` takes the median gap between taps as the period. A gap more than 40% off it marks a stray tap; a tap is kept when a gap on either side fits. The phase is the circular mean of the kept taps against the period, so early and late taps average out and no tap counts as the "first". Fewer than four kept taps change nothing.
+- **The beats.** `retimeBeats` replaces the tracker's beats with a uniform grid at that period and phase over the recording (from its start to the last beat, chord or tap) and sets the tempo from the period. Beats per bar is kept, the first bar on the new beat nearest the old first bar, as `rescaleBeats` does. A uniform grid ignores tempo drift: accepted for practice. When nobody taps, the tracker's beats stay.
+- **One run, one undo step.** From the fourth tap that agrees, every tap updates the beats, so the click and the bar lines follow while the listener taps. A run of taps is one edit: an edit with the same first tap replaces the last one. A pause over 2 s of media time, or a tap before the last (a seek), starts a new run.
+- **No tap key.** Space stays Play/Pause on the timeline, and there is no global tap key, so typing elsewhere never taps. Tap takes a pointer press (on pointer down, the moment of the tap, not the release) or Enter and Space on the focused button.
+- **No detection change.** Tap tempo is a listener correction like the others, so the evaluations are not re-run.
+
+The unit tests cover steady taps, a stray tap, jittered taps, too few taps, taps at half speed in media time, and a run of taps as one undo step. A browser test presses the sample's Tap button every 600 ms (timed in the page) while it plays: the header reads 98 to 102 BPM with "bars set by you", and one undo puts the detected 116–117 BPM back. A first tap, then a pause, starts a new run.
+
 ## Consequences
 
 - The click and the backing keep time in a hidden tab in Chromium, muted. With sound playing, Chromium throttles less, and Safari and Firefox have their own rules; those cases have not been measured.
 - Whether the count-in leads into the song cleanly by ear, and the start latency in Safari and Firefox, are not measured.
+- Tapped beats are as good as the listener's taps, and a uniform grid drifts away from a song that speeds up or slows down. Reset to detected puts the tracker's beats back.
 - The worklet does a few operations per render quantum: its cost was not measured on its own.
 - The media element still decides what is heard when; the worklet's 25 ms is audio time, so the scheduler's cadence no longer depends on the page's timers at all.
