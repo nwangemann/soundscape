@@ -1,4 +1,5 @@
 import type { BackdropId } from './choice.ts';
+import { DotGrid } from './DotGrid.tsx';
 import { WaveformBackdrop } from './WaveformBackdrop.tsx';
 
 /**
@@ -15,6 +16,8 @@ export function Backdrop({
   switch (choice) {
     case 'waveform':
       return <WaveformBackdrop envelope={envelope} />;
+    case 'dots':
+      return <DotGrid />;
     case 'off':
       return null;
   }

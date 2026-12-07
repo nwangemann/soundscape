@@ -12,13 +12,19 @@ test('the background button cycles, wraps and is remembered', async ({ page }) =
   await expect(canvases).toHaveCount(4, { timeout: 30_000 });
 
   await button.click();
-  await expect(button).toHaveText('Background: Off');
+  await expect(button).toHaveText('Background: Dots');
   await expect(canvases).toHaveCount(0);
+  await expect(page.locator('.backdrop-dots')).toBeVisible();
+
+  await button.click();
+  await expect(button).toHaveText('Background: Off');
+  await expect(page.locator('.backdrop')).toHaveCount(0);
 
   await button.click();
   await expect(button).toHaveText('Background: Waveform');
   await expect(canvases).toHaveCount(4);
 
+  await button.click();
   await button.click();
   await page.reload();
   await expect(button).toHaveText('Background: Off');
@@ -54,4 +60,22 @@ test('the background button does not cover the footer on a phone', async ({ page
     button!.y < box!.y + box!.height &&
     box!.y < button!.y + button!.height;
   expect(overlaps).toBe(false);
+});
+
+test('Dots shows from page load, as decoration only', async ({ page }) => {
+  await page.addInitScript("localStorage.setItem('soundscape.backdrop', 'dots')");
+  await page.goto('/');
+  const dots = page.locator('.backdrop-dots');
+  await expect(dots).toBeVisible();
+  await expect(dots).toHaveAttribute('aria-hidden', 'true');
+  await expect(dots).toHaveCSS('pointer-events', 'none');
+  await expect(dots.locator('.backdrop-dots-field')).not.toHaveCSS('animation-name', 'none');
+});
+
+test('Dots holds still under reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript("localStorage.setItem('soundscape.backdrop', 'dots')");
+  await page.goto('/');
+  await expect(page.locator('.backdrop-dots-field')).toHaveCSS('animation-name', 'none');
+  await expect(page.locator('.backdrop-dots-sweep')).toBeHidden();
 });

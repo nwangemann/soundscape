@@ -1,6 +1,6 @@
 # Third-party notices
 
-npm dependencies and their licences are listed in [docs/dependencies.md](docs/dependencies.md). The app bundles two third-party assets.
+npm dependencies and their licences are listed in [docs/dependencies.md](docs/dependencies.md). The app bundles two third-party assets and adapts CSS techniques from one site.
 
 ## Sample recording
 
@@ -17,3 +17,11 @@ npm dependencies and their licences are listed in [docs/dependencies.md](docs/de
 - **Changes:** none; copied unchanged from `node_modules/@spotify/basic-pitch/model/`.
 - **Credit:** Copyright 2022 Spotify AB. R. M. Bittner, J. J. Bosch, D. Rubinstein, G. Meseguer-Brocal, S. Ewert, "A Lightweight Instrument-Agnostic Model for Polyphonic Note Transcription and Multipitch Estimation", ICASSP 2022.
 - **Licence:** [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The package ships no NOTICE file.
+
+## Background techniques from CodeFronts
+
+- **Files:** the `.backdrop-dots` rules in `src/index.css`, drawn by `src/ui/backdrops/DotGrid.tsx`.
+- **What:** the technique and key values of the [Animated Dot Grid Pattern](https://codefronts.com/motion/css-background-animations/animated-dot-grid-pattern/) demo: three tiled `radial-gradient` dot layers at 26 px and larger tiles drifting by one tile per 26 s loop, a brighter copy masked by a 115° stripe sweeping over 9 s, and a radial edge fade.
+- **Changes:** written fresh for this app: its colours, no density or motion options, a palette glow in place of the demo's, and no motion under reduced motion.
+- **Credit:** CodeFronts, codefronts.com.
+- **Licence:** MIT, as stated on the demo page.
