@@ -41,7 +41,7 @@ The browser tests check that the worklet is created and the clicks fall a beat a
 
 ## Count-in
 
-A "Count-in" toggle beside Click (off by default, disabled without beats, not stored) makes Play click one bar before the song starts.
+A "Count-in" toggle after the click's volume in the practice bar (off by default, disabled without beats, not stored) makes Play click one bar before the song starts.
 
 - **One bar, on Play only.** The practice bar's Play and Space on the timeline go through `PracticeAudio.toggle`; with Count-in on and the player paused, it clicks `beatsPerBar` times (the meter as corrected, 4 when unknown, and the same count when the bars are a guess) and then plays. A loop's wrap and a seek while playing never count in: either would stop the music every pass. Pressing Play (now reading Pause) again during the count-in cancels it, and so does any event of the media element (a seek, or playing from the browser's own controls).
 - **It works with Click off.** The count-in is then the only sound before the song. Its clicks go through the click's gain, so the click volume sets them too. The first count-in builds the audio graph, as switching on the click does, inside the listener's press.
