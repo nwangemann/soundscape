@@ -1,10 +1,9 @@
 // Runs the analysis off the main thread. Audio: mixes the decoded channels to mono, then calls
-// `analyze()`. MIDI and MusicXML: reads the file, calls `analyzeScore()`, then renders the notes
+// `analyze()`. MIDI and MusicXML (compressed .mxl too): reads the file, calls `analyzeScore()`, then renders the notes
 // with the project's own synth to a WAV for playback. Both also return the audio's loudness outline
 // for the page background. Progress is posted after each stage, then the result.
 import { analyze, analyzeScore, type AnalyzeOptions } from '@/core/analysis.ts';
-import { readMidi } from '@/core/midi.ts';
-import { readMusicXml } from '@/core/musicxml.ts';
+import { readScoreFile } from '@/core/mxl.ts';
 import type { Score } from '@/core/notes.ts';
 import { loudnessEnvelope } from '@/core/envelope.ts';
 import { mixToMono } from '@/core/mono.ts';
@@ -45,7 +44,7 @@ function playback(score: Score): { audio: ArrayBuffer; envelope: Float32Array } 
   };
 }
 
-scope.addEventListener('message', (event) => {
+scope.addEventListener('message', async (event) => {
   const request = event.data;
   const started = performance.now();
   const seconds = () => (performance.now() - started) / 1000;
@@ -54,7 +53,7 @@ scope.addEventListener('message', (event) => {
     try {
       post({ type: 'progress', stage: 'reading', fraction: 0 });
       const bytes = new Uint8Array(request.bytes);
-      score = request.format === 'midi' ? readMidi(bytes) : readMusicXml(bytes);
+      score = await readScoreFile(bytes, request.format);
     } catch (error) {
       post({ type: 'error', message: messageOf(error), input: true });
       return;

@@ -121,7 +121,7 @@ function attributeNumber(element: XmlElement | undefined, name: string): number 
  * measure's time signature (the dotted beat in compound meters), from the first measure to the end
  * of the music. Each measure start is a downbeat, except an opening pickup measure; `beatsPerBar`
  * is the most common count of beats in a measure. Repeats are not expanded: the music is read once, as written. Throws a RangeError
- * when the file is not MusicXML (compressed `.mxl` included) or holds no pitched notes.
+ * when the file is not MusicXML (compressed `.mxl` included: see `readMxl`) or holds no pitched notes.
  */
 export function readMusicXml(input: ArrayBuffer | Uint8Array | string): Score {
   let root: XmlElement;
@@ -130,7 +130,7 @@ export function readMusicXml(input: ArrayBuffer | Uint8Array | string): Score {
     const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
     if (isZip(bytes)) {
       throw new RangeError(
-        'Compressed MusicXML (.mxl) is not supported yet; export it as uncompressed MusicXML (.musicxml).',
+        'This is compressed MusicXML (.mxl): read it with readMxl or readScoreFile, which unzip it first.',
       );
     }
     root = parse(decodeText(bytes));
