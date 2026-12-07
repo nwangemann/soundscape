@@ -7,8 +7,9 @@
  * chords' gains into the same master, so everything leaves through one output with one latency.
  * Until then playback is untouched.
  *
- * A lookahead scheduler runs every 25 ms while playing: it reads both clocks, maps what is due in
- * the next 200 ms of context time from media time to context time, and starts one short
+ * A lookahead scheduler runs every 25 ms while playing, driven by an AudioWorklet so a hidden page
+ * keeps time (`ticker.ts`, ADR 0030): it reads both clocks, maps what is due in the next 200 ms of
+ * context time (1.5 s while the page is hidden) from media time to context time, and starts one short
  * oscillator per beat for the click and one voice per note for the chords (each note's length
  * divided by the rate, so it lasts as long as its stretch of the song at any speed). A seek, a
  * loop wrap (a seek too), a pause, a rate change, a new loop, new beats or corrected chords cancel
@@ -21,6 +22,7 @@ import type { Player } from '../player.ts';
 import {
   clicksDue,
   contextTime,
+  lookahead,
   mediaTime,
   mixGains,
   notesDue,
@@ -28,6 +30,7 @@ import {
   type ClockSync,
   type ScheduledNote,
 } from './schedule.ts';
+import { createTicker, type Ticker } from './ticker.ts';
 import { playNote } from './voice.ts';
 
 /**
@@ -35,9 +38,8 @@ import { playNote } from './voice.ts';
  * click landed within 2 ms of the song, so no offset is needed; slower speeds take off `stretchLag`.
  */
 export const CLICK_OFFSET_SECONDS = 0;
-/** Scheduler period and lookahead, in seconds of context time (D5). */
+/** Scheduler period, in seconds of context time; the lookahead is in `schedule.ts`. */
 const TICK_SECONDS = 0.025;
-const LOOKAHEAD_SECONDS = 0.2;
 /** How far behind the playhead a beat may be at a re-sync and still sound. */
 const CATCH_UP_SECONDS = 0.03;
 /** A clock disagreement past this is a jump the events missed: re-sync. */
@@ -93,6 +95,7 @@ interface Graph {
   readonly master: GainNode;
   readonly clickGain: GainNode;
   readonly chordGain: GainNode;
+  readonly ticker: Ticker;
   songGain?: GainNode;
 }
 
@@ -119,7 +122,6 @@ export function createPracticeAudio(player: Player): PracticeAudio {
   let scheduledTo = 0;
   /** The envelopes of sounds not yet ended; disconnecting one silences its sound. */
   let pending: GainNode[] = [];
-  let timer: ReturnType<typeof setInterval> | undefined;
   let loop = player.getSnapshot().loop;
 
   function update(next: Partial<PracticeAudioSnapshot>) {
@@ -143,7 +145,8 @@ export function createPracticeAudio(player: Player): PracticeAudio {
     clickGain.connect(master);
     const chordGain = context.createGain();
     chordGain.connect(master);
-    const built: Graph = { context, master, clickGain, chordGain };
+    const ticker = createTicker(context, TICK_SECONDS, tick);
+    const built: Graph = { context, master, clickGain, chordGain, ticker };
     graph = built;
     route(built);
     applyGains();
@@ -211,7 +214,7 @@ export function createPracticeAudio(player: Player): PracticeAudio {
       scheduledTo = media - CATCH_UP_SECONDS;
     }
     reading = sync;
-    const horizon = mediaTime(reading, now + LOOKAHEAD_SECONDS);
+    const horizon = mediaTime(reading, now + lookahead(document.hidden));
     if (horizon <= scheduledTo) return;
     const lag = CLICK_OFFSET_SECONDS - stretchLag(rate);
     const at = (time: number) => Math.max(now, contextTime(reading, time) + lag);
@@ -237,12 +240,11 @@ export function createPracticeAudio(player: Player): PracticeAudio {
   }
 
   function startTimer() {
-    if (timer === undefined) timer = setInterval(tick, TICK_SECONDS * 1000);
+    graph?.ticker.start();
   }
 
   function stopTimer() {
-    if (timer !== undefined) clearInterval(timer);
-    timer = undefined;
+    graph?.ticker.stop();
   }
 
   /** Start or stop the scheduler after the click or the chords were switched. */

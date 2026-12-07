@@ -3,11 +3,15 @@ import {
   clicksDue,
   contextTime,
   due,
+  HIDDEN_LOOKAHEAD_SECONDS,
+  lookahead,
+  LOOKAHEAD_SECONDS,
   mediaTime,
   mixGains,
   notesDue,
   STRETCH_LAG_SECONDS,
   stretchLag,
+  tickFrames,
 } from './schedule.ts';
 
 const BEATS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4];
@@ -106,5 +110,24 @@ describe('mixGains', () => {
 
   it('leaves the song at full gain with the backing off', () => {
     expect(mixGains(100, false)).toEqual({ song: 1, chords: 0 });
+  });
+});
+
+describe('lookahead', () => {
+  it('queues 0.2 s ahead while the page shows and 1.5 s while it is hidden', () => {
+    expect(lookahead(false)).toBe(LOOKAHEAD_SECONDS);
+    expect(lookahead(true)).toBe(HIDDEN_LOOKAHEAD_SECONDS);
+    expect(HIDDEN_LOOKAHEAD_SECONDS).toBeGreaterThan(1);
+  });
+});
+
+describe('tickFrames', () => {
+  it('turns 25 ms into frames at common sample rates', () => {
+    expect(tickFrames(48_000, 0.025)).toBe(1200);
+    expect(tickFrames(44_100, 0.025)).toBe(1103);
+  });
+
+  it('is never under one render quantum', () => {
+    expect(tickFrames(8000, 0.001)).toBe(128);
   });
 });

@@ -133,3 +133,20 @@ export function mixGains(balance: number, chordsOn: boolean): MixGains {
   const b = Math.min(100, Math.max(0, balance)) / 100;
   return { song: Math.min(1, 2 * (1 - b)), chords: Math.min(1, 2 * b) };
 }
+
+/** How far ahead the scheduler queues sounds, in seconds of context time, while the page shows. */
+export const LOOKAHEAD_SECONDS = 0.2;
+/**
+ * The lookahead while the page is hidden. Browsers run a hidden page's timers about once a
+ * second, so a scheduler on the timer fallback still has the next beats queued at each tick. The
+ * cost: a seek while hidden can leave up to this much stale sound, which the seek event clears.
+ */
+export const HIDDEN_LOOKAHEAD_SECONDS = 1.5;
+
+/** The scheduler's lookahead for a page that is or is not hidden. */
+export const lookahead = (hidden: boolean) =>
+  hidden ? HIDDEN_LOOKAHEAD_SECONDS : LOOKAHEAD_SECONDS;
+
+/** Audio frames between scheduler ticks: `seconds` at `sampleRate`, at least one render quantum. */
+export const tickFrames = (sampleRate: number, seconds: number) =>
+  Math.max(128, Math.round(sampleRate * seconds));

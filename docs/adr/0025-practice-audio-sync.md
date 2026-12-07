@@ -63,6 +63,6 @@ Rejected: rendering the backing to a buffer in a worker (re-rendered at every sp
 ## Limits
 
 - Measured in Chromium only, headless (its audio output is simulated, so the hardware output latency, which song and click share, is not in the numbers). Safari and Firefox stretch audio differently; their lag is unknown.
-- Timers slow down in a hidden tab, so the click may drop out there; the song plays on.
+- Timers slow down in a hidden tab, so the click may drop out there; the song plays on. (Fixed since: an AudioWorklet drives the scheduler, [ADR 0030](0030-practice-timing.md).)
 - A loop's seam is a media seek of tens of milliseconds.
 - The click is only as right as the detected beats: on the test file they are 13 ms early, and that error is heard at the beat's place.
