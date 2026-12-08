@@ -30,4 +30,4 @@ The unit tests cover the reader (stored, deflated, data-descriptor and zip64 ent
 - `.mxl` files open like `.musicxml` ones, with no new dependency and nothing sent anywhere.
 - Browsers older than the versions above can't unzip: they get a message asking for uncompressed MusicXML.
 - So far the tests use only archives we wrote and archives from Info-ZIP. `.mxl` files saved by MuseScore, Dorico or Finale have not been tried yet.
-- Repeats, voltas and D.C./D.S. are still read once, as written, as for uncompressed MusicXML (ADR 0021).
+- Repeats, voltas and D.C./D.S. are still read once, as written, as for uncompressed MusicXML (ADR 0021). (Since [ADR 0032](0032-musicxml-repeats.md) both are laid out in played order.)

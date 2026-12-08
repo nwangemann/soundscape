@@ -7,6 +7,7 @@ import {
   type Score,
   type TimeSignature,
 } from './notes.ts';
+import { endingNumbers, playOrder, type MeasureMarks } from './repeats.ts';
 import { child, childText, parseXml, type XmlElement } from './xml.ts';
 
 /** MusicXML's default forte is MIDI velocity 90; `dynamics` values are percentages of it. */
@@ -32,6 +33,52 @@ interface WrittenNote {
   readonly velocity: number;
   readonly tieStart: boolean;
   readonly tieStop: boolean;
+}
+
+/** A written note placed in played time: `at` in quarter notes from the start. */
+interface PlacedNote extends WrittenNote {
+  readonly at: number;
+}
+
+type Marks = { -readonly [K in keyof MeasureMarks]: MeasureMarks[K] };
+
+/** A part's open ending, and the ending numbers of the measure being read. */
+interface EndingState {
+  open: number[] | undefined;
+  here: number[] | undefined;
+}
+
+/** Read the repeat barline and ending of a `<barline>` into the measure's marks. */
+function readBarline(barline: XmlElement, marks: Marks, ending: EndingState): void {
+  const repeat = child(barline, 'repeat');
+  const direction = repeat?.attributes.direction;
+  if (direction === 'forward') marks.forward = true;
+  if (direction === 'backward') {
+    const times = Number(repeat?.attributes.times);
+    marks.backward = Number.isInteger(times) && times >= 1 ? times : 2;
+    if (repeat?.attributes['after-jump'] === 'yes') marks.afterJump = true;
+  }
+  const mark = child(barline, 'ending');
+  if (!mark) return;
+  const numbers = endingNumbers(mark.attributes.number ?? '');
+  if (mark.attributes.type === 'start') {
+    ending.open = numbers.length > 0 ? numbers : undefined;
+    ending.here = ending.open;
+  } else if (mark.attributes.type === 'stop' || mark.attributes.type === 'discontinue') {
+    ending.here ??= numbers.length > 0 ? numbers : undefined;
+    ending.open = undefined;
+  }
+}
+
+/** Read the jump marks of a `<sound>` (segno, coda, D.C., D.S., To Coda, Fine). */
+function readJumps(sound: XmlElement, marks: Marks): void {
+  const { segno, coda, dacapo, dalsegno, tocoda, fine } = sound.attributes;
+  if (segno !== undefined) marks.segno = segno;
+  if (coda !== undefined) marks.coda = coda;
+  if (dacapo === 'yes') marks.dacapo = true;
+  if (dalsegno !== undefined) marks.dalsegno = dalsegno;
+  if (tocoda !== undefined) marks.tocoda = tocoda;
+  if (fine !== undefined) marks.fine = true;
 }
 
 interface TempoMark {
@@ -120,8 +167,10 @@ function attributeNumber(element: XmlElement | undefined, name: string): number 
  * `<sound tempo>` or a `<metronome>` mark (120 BPM until one appears). Beats follow each
  * measure's time signature (the dotted beat in compound meters), from the first measure to the end
  * of the music. Each measure start is a downbeat, except an opening pickup measure; `beatsPerBar`
- * is the most common count of beats in a measure. Repeats are not expanded: the music is read once, as written. Throws a RangeError
- * when the file is not MusicXML (compressed `.mxl` included: see `readMxl`) or holds no pitched notes.
+ * is the most common count of beats in a measure. The music is laid out in played order
+ * (ADR 0032): repeat barlines, endings and the `<sound>` jump marks (segno, coda, D.C., D.S.,
+ * To Coda, Fine), collected from every part, go through `playOrder`. Throws a RangeError when
+ * the file is not MusicXML (compressed `.mxl` included: see `readMxl`) or holds no pitched notes.
  */
 export function readMusicXml(input: ArrayBuffer | Uint8Array | string): Score {
   let root: XmlElement;
@@ -146,16 +195,22 @@ export function readMusicXml(input: ArrayBuffer | Uint8Array | string): Score {
   const lengths: number[] = [];
   /** Time signatures by the measure they start in, from whichever part states them first. */
   const signatures = new Map<number, TimeSignature>();
+  /** Repeat and jump marks of each measure, merged over all parts. */
+  const marks: Marks[] = [];
 
   parts.forEach((measures, part) => {
     let divisions = 1;
     let transpose = 0;
     let velocity = FORTE_VELOCITY;
+    const ending: EndingState = { open: undefined, here: undefined };
     measures.forEach((measure, m) => {
       let cursor = 0;
       let reached = 0;
       let chordStart = 0;
+      const measureMarks: Marks = (marks[m] ??= {});
+      ending.here = ending.open;
       const readSound = (sound: XmlElement | undefined) => {
+        if (sound) readJumps(sound, measureMarks);
         const bpm = attributeNumber(sound, 'tempo');
         if (bpm !== undefined) tempos.push({ measure: m, offset: cursor, bpm });
         const dynamics = attributeNumber(sound, 'dynamics');
@@ -186,6 +241,9 @@ export function readMusicXml(input: ArrayBuffer | Uint8Array | string): Score {
             break;
           case 'sound':
             readSound(item);
+            break;
+          case 'barline':
+            readBarline(item, measureMarks, ending);
             break;
           case 'direction': {
             if (readSound(child(item, 'sound'))) break;
@@ -230,27 +288,46 @@ export function readMusicXml(input: ArrayBuffer | Uint8Array | string): Score {
         reached = Math.max(reached, cursor);
       }
       lengths[m] = Math.max(lengths[m] ?? 0, reached);
+      if (ending.here) measureMarks.ending = ending.here;
     });
   });
 
-  // Measure starts, in quarter notes. An empty measure lasts as its time signature says.
+  // Each written measure's time signature, carried on in written order.
+  const writtenMeters: TimeSignature[] = [];
+  let meter: TimeSignature = { beats: 4, beatType: 4 };
+  lengths.forEach((_, m) => {
+    meter = signatures.get(m) ?? meter;
+    writtenMeters.push(meter);
+  });
+
+  // The measures as played, and where each starts in quarter notes. An empty measure lasts as
+  // its time signature says.
+  const order = playOrder(marks, lengths.length);
   const starts: number[] = [];
   const meters: TimeSignature[] = [];
-  let meter: TimeSignature = { beats: 4, beatType: 4 };
+  /** The played instances of each written measure. */
+  const instances: number[][] = lengths.map(() => []);
   let position = 0;
-  lengths.forEach((length, m) => {
-    meter = signatures.get(m) ?? meter;
-    meters.push(meter);
+  order.forEach((m, k) => {
+    const signature = writtenMeters[m] ?? meter;
+    meters.push(signature);
     starts.push(position);
-    position += length > EPSILON ? length : measureQuarters(meter);
+    instances[m]?.push(k);
+    const length = lengths[m] ?? 0;
+    position += length > EPSILON ? length : measureQuarters(signature);
   });
   const end = position;
 
   const seconds = tempoMap(
-    tempos.map((t) => ({ at: (starts[t.measure] ?? 0) + t.offset, bpm: t.bpm })),
+    tempos.flatMap((t) =>
+      (instances[t.measure] ?? []).map((k) => ({ at: (starts[k] ?? 0) + t.offset, bpm: t.bpm })),
+    ),
   );
 
-  const notes = joinTies(written, starts)
+  const placed = written.flatMap((n) =>
+    (instances[n.measure] ?? []).map((k) => ({ ...n, at: snap((starts[k] ?? 0) + n.offset) })),
+  );
+  const notes = joinTies(placed)
     .map((n) => ({
       start: seconds(n.start),
       end: seconds(n.end),
@@ -264,12 +341,12 @@ export function readMusicXml(input: ArrayBuffer | Uint8Array | string): Score {
   const beats: number[] = [];
   const downbeats: number[] = [];
   const perBar: number[] = [];
-  starts.forEach((start, m) => {
-    const measureEnd = starts[m + 1] ?? end;
-    const signature = meters[m] ?? meter;
+  starts.forEach((start, k) => {
+    const measureEnd = starts[k + 1] ?? end;
+    const signature = meters[k] ?? meter;
     const step = beatQuarters(signature);
     // An opening measure shorter than its signature is a pickup: its start is not a bar start.
-    const pickup = m === 0 && (starts[1] ?? end) - start < measureQuarters(signature) - EPSILON;
+    const pickup = k === 0 && (starts[1] ?? end) - start < measureQuarters(signature) - EPSILON;
     if (!pickup) downbeats.push(seconds(start));
     perBar.push(Math.round(measureQuarters(signature) / step));
     for (let q = start; q < measureEnd - EPSILON; q += step) beats.push(seconds(q));
@@ -292,15 +369,12 @@ function parse(text: string): XmlElement {
 
 /**
  * Tied notes become one: a note marked `tie stop` extends the same part's note of that pitch
- * that ends where it starts. Times are returned in quarter notes from the start.
+ * that ends where it starts in played time. Times are returned in quarter notes from the start.
  */
 function joinTies(
-  written: readonly WrittenNote[],
-  starts: readonly number[],
+  placed: readonly PlacedNote[],
 ): { start: number; end: number; pitch: number; velocity: number }[] {
-  const ordered = written
-    .map((n) => ({ ...n, at: (starts[n.measure] ?? 0) + n.offset }))
-    .toSorted((a, b) => a.part - b.part || a.at - b.at);
+  const ordered = placed.toSorted((a, b) => a.part - b.part || a.at - b.at);
   const joined: { start: number; end: number; pitch: number; velocity: number }[] = [];
   const open = new Map<string, number>();
   for (const n of ordered) {

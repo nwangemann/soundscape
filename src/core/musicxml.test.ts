@@ -3,7 +3,9 @@ import { arrange } from '../testset/arrange';
 import { musicXmlFromArrangement } from '../testset/musicxml';
 import { PIECES } from '../testset/pieces';
 import { expandPiece } from '../testset/score';
+import { writeZip } from '../testset/zip';
 import { readMusicXml } from './musicxml';
+import { readScoreFile } from './mxl';
 import { beatQuarters } from './notes';
 
 const score = (body: string, root = 'score-partwise') =>
@@ -127,6 +129,131 @@ describe('readMusicXml', () => {
     expect(read.beats[1]).toBeCloseTo(60 / piece.bpm, 6);
     expect(read.beatsPerBar).toBe(piece.beatsPerBar);
     expect(read.downbeats?.[1]).toBeCloseTo((60 / piece.bpm) * piece.beatsPerBar, 6);
+  });
+});
+
+/** One quarter-note measure in 1/4 at 120 BPM (half a second), its note named by `step`. */
+const bar = (n: number, step: string, before = '', after = '', octave = 4) =>
+  measure(
+    n,
+    `${n === 1 ? '<attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time></attributes>' : ''}${before}<note>${pitch(step, octave)}<duration>1</duration></note>${after}`,
+  );
+const forward = '<barline location="left"><repeat direction="forward"/></barline>';
+const backward = (attributes = '') =>
+  `<barline location="right"><repeat direction="backward"${attributes}/></barline>`;
+const ending = (number: string, type: string, location = type === 'start' ? 'left' : 'right') =>
+  `<barline location="${location}"><ending number="${number}" type="${type}"/></barline>`;
+const sound = (attributes: string) =>
+  `<direction><direction-type><words>mark</words></direction-type><sound ${attributes}/></direction>`;
+const STEP_NAMES = ['C', '', 'D', '', 'E', 'F', '', 'G', '', 'A', '', 'B'];
+/** The played notes as step names (octave dropped), in order. */
+const played = (xml: string) =>
+  readMusicXml(xml)
+    .notes.toSorted((a, b) => a.start - b.start || b.pitch - a.pitch)
+    .map((n) => STEP_NAMES[n.pitch % 12])
+    .join(' ');
+
+describe('readMusicXml repeats and jumps', () => {
+  it('plays a repeated section twice, with its beats and downbeats', () => {
+    const xml = score(
+      `<part id="P1">${bar(1, 'C')}${bar(2, 'D', forward)}${bar(3, 'E', '', backward())}${bar(4, 'F')}</part>`,
+    );
+    expect(played(xml)).toBe('C D E D E F');
+    const { beats, downbeats, duration } = readMusicXml(xml);
+    expect(beats).toEqual([0, 0.5, 1, 1.5, 2, 2.5, 3]);
+    expect(downbeats).toEqual([0, 0.5, 1, 1.5, 2, 2.5]);
+    expect(duration).toBe(3);
+  });
+
+  it('reads the play count of a repeat', () => {
+    const xml = score(
+      `<part id="P1">${bar(1, 'C', '', backward(' times="3"'))}${bar(2, 'D')}</part>`,
+    );
+    expect(played(xml)).toBe('C C C D');
+  });
+
+  it('plays first and second endings on their passes', () => {
+    const xml = score(
+      `<part id="P1">${bar(1, 'C', forward)}${bar(2, 'D', ending('1', 'start'), ending('1', 'stop') + backward())}${bar(3, 'E', ending('2', 'start'), ending('2', 'discontinue'))}${bar(4, 'F')}</part>`,
+    );
+    expect(played(xml)).toBe('C D C E F');
+  });
+
+  it('plays an ending of two measures on its pass', () => {
+    const xml = score(
+      `<part id="P1">${bar(1, 'C')}${bar(2, 'D', ending('1', 'start'))}${bar(3, 'E', '', ending('1', 'stop') + backward())}${bar(4, 'F', ending('2', 'start'), ending('2', 'stop'))}${bar(5, 'G')}</part>`,
+    );
+    expect(played(xml)).toBe('C D E C F G');
+  });
+
+  it('goes back to the start at D.C. and stops at Fine', () => {
+    const xml = score(
+      `<part id="P1">${bar(1, 'C')}${bar(2, 'D', '', sound('fine="yes"'))}${bar(3, 'E', '', sound('dacapo="yes"'))}</part>`,
+    );
+    expect(played(xml)).toBe('C D E C D');
+  });
+
+  it('follows D.S. al Coda marked in the top part only, in every part', () => {
+    const top = [
+      bar(1, 'C'),
+      bar(2, 'D', sound('segno="segno"')),
+      bar(3, 'E', '', sound('tocoda="coda"')),
+      bar(4, 'F', '', sound('dalsegno="segno"')),
+      bar(5, 'G', sound('coda="coda"')),
+    ].join('');
+    const bass = ['C', 'D', 'E', 'F', 'G'].map((step, i) => bar(i + 1, step, '', '', 2)).join('');
+    const xml = `<?xml version="1.0"?><score-partwise><part-list><score-part id="P1"/><score-part id="P2"/></part-list><part id="P1">${top}</part><part id="P2">${bass}</part></score-partwise>`;
+    const { notes } = readMusicXml(xml);
+    const line = (octave: number) =>
+      notes
+        .filter((n) => Math.floor(n.pitch / 12) - 1 === octave)
+        .map((n) => STEP_NAMES[n.pitch % 12])
+        .join(' ');
+    expect(line(4)).toBe('C D E F D E G');
+    expect(line(2)).toBe('C D E F D E G');
+  });
+
+  it('joins a tie into a repeat once, and starts the note afresh on the repeat', () => {
+    const xml = score(
+      `<part id="P1">${bar(1, 'C', '', '').replace('</duration></note>', '</duration><tie type="start"/></note>')}${bar(2, 'C', forward, backward()).replace('</duration></note>', '</duration><tie type="stop"/></note>')}</part>`,
+    );
+    expect(readMusicXml(xml).notes.map((n) => [n.start, n.end])).toEqual([
+      [0, 1],
+      [1, 1.5],
+    ]);
+  });
+
+  it('applies tempo marks again each time their measure is played', () => {
+    const xml = score(
+      `<part id="P1">${bar(1, 'C', '<sound tempo="60"/>')}${bar(2, 'D', '<sound tempo="120"/>', backward())}</part>`,
+    );
+    expect(readMusicXml(xml).beats).toEqual([0, 1, 1.5, 2.5, 3]);
+  });
+
+  it('keeps an opening pickup out of the downbeats when the repeat after it is played', () => {
+    const xml = score(`<part id="P1">
+      <measure number="0"><attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>
+        <note>${pitch('G', 3)}<duration>1</duration></note></measure>
+      <measure number="1">${forward}<note>${pitch('C', 4)}<duration>2</duration></note></measure>
+      <measure number="2"><note>${pitch('D', 4)}<duration>2</duration></note>${backward()}</measure>
+      <measure number="3"><note>${pitch('E', 4)}<duration>2</duration></note></measure>
+    </part>`);
+    expect(played(xml)).toBe('G C D C D E');
+    expect(readMusicXml(xml).downbeats).toEqual([0.5, 1.5, 2.5, 3.5, 4.5]);
+  });
+
+  it('reads free-text jumps without a sound as written', () => {
+    const xml = score(
+      `<part id="P1">${bar(1, 'C')}${bar(2, 'D', '', '<direction><direction-type><words>D.C.</words></direction-type></direction>')}</part>`,
+    );
+    expect(played(xml)).toBe('C D');
+  });
+
+  it('expands repeats in compressed MusicXML too', async () => {
+    const xml = score(`<part id="P1">${bar(1, 'C', '', backward())}${bar(2, 'D')}</part>`);
+    const bytes = await writeZip([{ name: 'score.musicxml', data: xml }]);
+    expect(await readScoreFile(bytes, 'musicxml')).toEqual(readMusicXml(xml));
+    expect(played(xml)).toBe('C C D');
   });
 });
 
