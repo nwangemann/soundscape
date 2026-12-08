@@ -24,6 +24,11 @@ export interface Score {
   readonly downbeats?: readonly number[];
   /** Beats in the most common bar, when the file states its time signatures. */
   readonly beatsPerBar?: number;
+  /**
+   * The most common bar is in a compound meter (6/8, 9/8, 12/8): its beats are dotted and split
+   * in three. Set when the file states its time signatures.
+   */
+  readonly compound?: boolean;
 }
 
 /** A time signature: beats in the bar and the note value (4 = quarter) of each. */
@@ -42,6 +47,11 @@ export const measureQuarters = ({ beats, beatType }: TimeSignature) => (beats * 
 export function beatQuarters({ beats, beatType }: TimeSignature): number {
   const unit = 4 / beatType;
   return beats > 3 && beats % 3 === 0 && beatType >= 4 ? unit * 3 : unit;
+}
+
+/** A compound meter (6/8, 9/8, 12/8…): the counted beat is dotted, three of the written notes. */
+export function isCompound(signature: TimeSignature): boolean {
+  return beatQuarters(signature) !== 4 / signature.beatType;
 }
 
 /** The most common value, the first one seen on a tie; `undefined` for none. */

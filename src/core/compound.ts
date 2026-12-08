@@ -26,6 +26,8 @@ export interface CompoundBeat {
   /** The beats: every third half-beat when the feel is compound, otherwise as given. */
   readonly beats: number[];
   readonly compound: boolean;
+  /** There were enough beats to compare; with fewer, `compound` is false untested. */
+  readonly tested: boolean;
   /** The statistic for the best of the three phases; above `threshold` means compound. */
   readonly evidence: number;
 }
@@ -43,7 +45,9 @@ export function correctCompoundBeat(
   options: CompoundOptions = {},
 ): CompoundBeat {
   const { threshold, maxPoints } = { ...COMPOUND_DEFAULTS, ...options };
-  if (beats.length < MIN_BEATS) return { beats: [...beats], compound: false, evidence: 0 };
+  if (beats.length < MIN_BEATS) {
+    return { beats: [...beats], compound: false, tested: false, evidence: 0 };
+  }
   const grid = halfBeatGrid(beats);
   const strength = grid.map((time) => onsetPeak(onsets, time));
   const scale = Math.sqrt(Math.min(grid.length, maxPoints) / grid.length);
@@ -51,8 +55,8 @@ export function correctCompoundBeat(
   const evidence = Math.max(...leads);
   const phase = leads.indexOf(evidence);
   return evidence > threshold
-    ? { beats: grid.filter((_, i) => i % 3 === phase), compound: true, evidence }
-    : { beats: [...beats], compound: false, evidence };
+    ? { beats: grid.filter((_, i) => i % 3 === phase), compound: true, tested: true, evidence }
+    : { beats: [...beats], compound: false, tested: true, evidence };
 }
 
 /** The strongest onset value within `REACH` frames of `time`. */

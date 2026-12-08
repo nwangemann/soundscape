@@ -55,6 +55,8 @@ describe('readMidi', () => {
     expect(score.beats.map((b) => Number(b.toFixed(3)))).toEqual([0, 1.5, 3, 4.5, 6, 7, 8]);
     expect(score.downbeats?.map((b) => Number(b.toFixed(3)))).toEqual([0, 3, 6, 8]);
     expect(score.beatsPerBar).toBe(2);
+    // Two bars of 6/8 against one of 2/4: the most common bar is compound.
+    expect(score.compound).toBe(true);
   });
 
   it('moves the music to start on the first beat', () => {

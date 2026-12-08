@@ -34,7 +34,8 @@ describe('readMusicXml', () => {
         <note><rest/><duration>2</duration></note>
       </measure>
     </part>`);
-    const { notes, beats, duration } = readMusicXml(new TextEncoder().encode(xml));
+    const { notes, beats, duration, compound } = readMusicXml(new TextEncoder().encode(xml));
+    expect(compound).toBe(false);
     expect(notes.map((n) => [n.pitch, n.start, n.end])).toEqual([
       [48, 0, 2],
       [60, 0, 1],
@@ -58,7 +59,8 @@ describe('readMusicXml', () => {
         <note>${pitch('D', 4)}<duration>3</duration></note>
       </measure>
     </part>`);
-    const { notes, beats, downbeats, beatsPerBar } = readMusicXml(xml);
+    const { notes, beats, downbeats, beatsPerBar, compound } = readMusicXml(xml);
+    expect(compound).toBe(true);
     // Bb clarinet: written D4 sounds C4. A dotted quarter at 40 is a quarter at 60.
     expect(notes.map((n) => n.pitch)).toEqual([60, 60]);
     expect(rounded(notes.map((n) => n.start))).toEqual([0, 3]);

@@ -65,6 +65,9 @@ export interface ChordEstimate {
  * What the analysis reports for one recording. Each part is optional, so a detector can be built
  * and measured on its own; the evaluation shows a missing part as not measured.
  */
+/** How the beat divides: in two or in three. */
+export type Feel = 'simple' | 'compound';
+
 export interface Analysis {
   readonly keys?: readonly KeyEstimate[];
   readonly chords?: readonly ChordEstimate[];
@@ -83,6 +86,14 @@ export interface Analysis {
   readonly barConfidence?: number;
   /** The listener set the bars or rescaled the beat (see `correctBars`, `rescaleBeats`). */
   readonly barsUserSet?: true;
+  /**
+   * How the beat divides: in two (`simple`) or in three (`compound`: 12/8, 6/8, a triplet or
+   * shuffle feel, beats counted as dotted notes). From the onsets for audio (ADR 0028), from the
+   * time signatures for a score; absent when there are too few beats to tell.
+   */
+  readonly feel?: Feel;
+  /** The listener set the feel (see `correctFeel`). */
+  readonly feelUserSet?: true;
   /** The form: sections in time order, labelled so repeats share a label. */
   readonly sections?: readonly SectionEstimate[];
 }
@@ -129,17 +140,23 @@ export function analyze(input: Audio, options: AnalyzeOptions = {}): Analysis {
   // A compound beat read as two in its place is then put back together from its accents.
   const phased =
     rough === undefined ? [] : correctBeatPhase(audio, trackBeats(onsets, rough)).beats;
-  const beats = correctCompoundBeat(onsets, phased).beats;
+  const compound = correctCompoundBeat(onsets, phased);
+  const beats = compound.beats;
   const tempo = tempoFromBeats(beats) ?? rough;
   report('beats');
-  return analyzeChroma(chroma, beats, tempo, report);
+  const feel: Feel | undefined = compound.tested
+    ? compound.compound
+      ? 'compound'
+      : 'simple'
+    : undefined;
+  return { ...analyzeChroma(chroma, beats, tempo, report), ...(feel && { feel }) };
 }
 
 /**
  * Analyse a score read from a MIDI or MusicXML file (see `readMidi`, `readMusicXml`): the same
  * chords, keys, harmony and sections as `analyze()`, from a chromagram of the notes and the file's
- * own beats and tempo, so nothing is guessed from sound. Bars come from the file's time
- * signatures (confidence 1); a file without them gets bars found as for audio.
+ * own beats and tempo, so nothing is guessed from sound. Bars and the feel come from the file's
+ * time signatures (confidence 1); a file without them gets bars found as for audio, and no feel.
  */
 export function analyzeScore(score: Score, options: AnalyzeOptions = {}): Analysis {
   const report = reporter(options);
@@ -151,7 +168,10 @@ export function analyzeScore(score: Score, options: AnalyzeOptions = {}): Analys
     score.downbeats && score.downbeats.length > 0 && score.beatsPerBar !== undefined
       ? { downbeats: [...score.downbeats], beatsPerBar: score.beatsPerBar, confidence: 1 }
       : undefined;
-  return analyzeChroma(chroma, beats, tempoFromBeats(beats), report, bars);
+  const analysis = analyzeChroma(chroma, beats, tempoFromBeats(beats), report, bars);
+  return score.compound === undefined
+    ? analysis
+    : { ...analysis, feel: score.compound ? 'compound' : 'simple' };
 }
 
 function reporter(options: AnalyzeOptions) {

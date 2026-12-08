@@ -3,7 +3,14 @@
 import * as tonejsMidi from '@tonejs/midi';
 import type { ChordEstimate } from './analysis.ts';
 import { chordPitchClasses } from './chord.ts';
-import { beatQuarters, measureQuarters, mostCommon, type NoteEvent, type Score } from './notes.ts';
+import {
+  beatQuarters,
+  isCompound,
+  measureQuarters,
+  mostCommon,
+  type NoteEvent,
+  type Score,
+} from './notes.ts';
 
 // The package's main entry is a CommonJS bundle: Node's ESM loader offers it only as `default`,
 // while Vite's pre-bundling gives the named export. Take whichever is there.
@@ -52,12 +59,12 @@ export function readMidi(bytes: ArrayBuffer | Uint8Array): Score {
  * Beats from the start to `duration`: quarter notes when the file has no time signature,
  * otherwise each signature's counted beat (see `beatQuarters`) with a bar starting at the
  * signature and every bar length after it. `beatsPerBar` is the most common count of beats in a
- * bar.
+ * bar, and `compound` says whether the most common bar is in a compound meter.
  */
 function beatsAndBars(
   midi: Midi,
   duration: number,
-): Pick<Score, 'beats' | 'downbeats' | 'beatsPerBar'> {
+): Pick<Score, 'beats' | 'downbeats' | 'beatsPerBar' | 'compound'> {
   const { ppq } = midi.header;
   const seconds = (ticks: number) => midi.header.ticksToSeconds(ticks);
   const beats: number[] = [];
@@ -79,6 +86,7 @@ function beatsAndBars(
   for (let ticks = 0; ticks < (signatures[0]?.ticks ?? 0); ticks += ppq) beats.push(seconds(ticks));
   const downbeats: number[] = [];
   const perBar: number[] = [];
+  const compoundBars: number[] = [];
   signatures.forEach((signature, i) => {
     const next = signatures[i + 1]?.ticks ?? Infinity;
     const step = beatQuarters(signature) * ppq;
@@ -91,6 +99,7 @@ function beatsAndBars(
     ) {
       downbeats.push(seconds(start));
       perBar.push(count);
+      compoundBars.push(isCompound(signature) ? 1 : 0);
       for (let k = 0; k < count && start + k * step < next; k++) {
         const time = seconds(start + k * step);
         if (time > duration + 1e-6) break;
@@ -99,7 +108,13 @@ function beatsAndBars(
     }
   });
   const beatsPerBar = mostCommon(perBar);
-  return { beats, downbeats, ...(beatsPerBar !== undefined && { beatsPerBar }) };
+  const compound = mostCommon(compoundBars);
+  return {
+    beats,
+    downbeats,
+    ...(beatsPerBar !== undefined && { beatsPerBar }),
+    ...(compound !== undefined && { compound: compound === 1 }),
+  };
 }
 
 /** Lowest root of the upper voicing (G3), so chords sit G3–F5 in root position. */

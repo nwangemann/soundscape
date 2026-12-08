@@ -4,6 +4,7 @@ import type { Chord } from './chord';
 import {
   correctBars,
   correctChord,
+  correctFeel,
   correctKey,
   mergeRepeats,
   reharmonize,
@@ -209,6 +210,21 @@ describe('correctBars', () => {
   it('changes nothing without beats', () => {
     const none: Analysis = { chords: LOOP };
     expect(correctBars(none, { beatsPerBar: 3, anchor: 0 })).toBe(none);
+  });
+});
+
+describe('correctFeel', () => {
+  it('sets the feel and marks it, keeping beats, tempo and bars', () => {
+    const analysis: Analysis = {
+      tempo: 66,
+      beats: [0, 1, 2, 3],
+      downbeats: [0],
+      beatsPerBar: 4,
+      feel: 'simple',
+    };
+    const compound = correctFeel(analysis, 'compound');
+    expect(compound).toEqual({ ...analysis, feel: 'compound', feelUserSet: true });
+    expect(correctFeel(compound, 'simple').feel).toBe('simple');
   });
 });
 

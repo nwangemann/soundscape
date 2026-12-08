@@ -2,6 +2,7 @@
 // `Score`, see notes.ts), so it is analysed exactly like a MIDI file. See ADR 0021.
 import {
   beatQuarters,
+  isCompound,
   measureQuarters,
   mostCommon,
   type Score,
@@ -167,7 +168,8 @@ function attributeNumber(element: XmlElement | undefined, name: string): number 
  * `<sound tempo>` or a `<metronome>` mark (120 BPM until one appears). Beats follow each
  * measure's time signature (the dotted beat in compound meters), from the first measure to the end
  * of the music. Each measure start is a downbeat, except an opening pickup measure; `beatsPerBar`
- * is the most common count of beats in a measure. The music is laid out in played order
+ * is the most common count of beats in a measure, and `compound` whether that measure's meter is
+ * compound. The music is laid out in played order
  * (ADR 0032): repeat barlines, endings and the `<sound>` jump marks (segno, coda, D.C., D.S.,
  * To Coda, Fine), collected from every part, go through `playOrder`. Throws a RangeError when
  * the file is not MusicXML (compressed `.mxl` included: see `readMxl`) or holds no pitched notes.
@@ -341,6 +343,7 @@ export function readMusicXml(input: ArrayBuffer | Uint8Array | string): Score {
   const beats: number[] = [];
   const downbeats: number[] = [];
   const perBar: number[] = [];
+  const compoundBars: number[] = [];
   starts.forEach((start, k) => {
     const measureEnd = starts[k + 1] ?? end;
     const signature = meters[k] ?? meter;
@@ -349,12 +352,21 @@ export function readMusicXml(input: ArrayBuffer | Uint8Array | string): Score {
     const pickup = k === 0 && (starts[1] ?? end) - start < measureQuarters(signature) - EPSILON;
     if (!pickup) downbeats.push(seconds(start));
     perBar.push(Math.round(measureQuarters(signature) / step));
+    compoundBars.push(isCompound(signature) ? 1 : 0);
     for (let q = start; q < measureEnd - EPSILON; q += step) beats.push(seconds(q));
   });
   beats.push(seconds(end));
   const duration = Math.max(seconds(end), ...notes.map((n) => n.end));
   const beatsPerBar = mostCommon(perBar);
-  return { notes, beats, duration, downbeats, ...(beatsPerBar !== undefined && { beatsPerBar }) };
+  const compound = mostCommon(compoundBars) === 1;
+  return {
+    notes,
+    beats,
+    duration,
+    downbeats,
+    compound,
+    ...(beatsPerBar !== undefined && { beatsPerBar }),
+  };
 }
 
 function parse(text: string): XmlElement {

@@ -72,6 +72,7 @@ describe('correctCompoundBeat', () => {
     expect(correctCompoundBeat(onsets, [1, 1.5, 2])).toEqual({
       beats: [1, 1.5, 2],
       compound: false,
+      tested: false,
       evidence: 0,
     });
   });

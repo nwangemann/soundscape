@@ -1,4 +1,4 @@
-import type { Analysis, ChordEstimate, KeyEstimate } from './analysis.ts';
+import type { Analysis, ChordEstimate, Feel, KeyEstimate } from './analysis.ts';
 import { tempoFromBeats } from './beat.ts';
 import { sameChord, type Chord } from './chord.ts';
 import {
@@ -187,6 +187,15 @@ export function correctBars(analysis: Analysis, bars: BarChoice): Analysis {
     barConfidence: 1,
     barsUserSet: true,
   };
+}
+
+/**
+ * The analysis with the feel the listener set: the beat divides in two (`simple`) or three
+ * (`compound`). It changes the label only: beats, tempo and bars are kept, so a beat read at three
+ * halves of the real one is fixed by tapping first. Marked `feelUserSet`.
+ */
+export function correctFeel(analysis: Analysis, feel: Feel): Analysis {
+  return { ...analysis, feel, feelUserSet: true };
 }
 
 /**
