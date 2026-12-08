@@ -28,7 +28,7 @@ Load the `web-stack` skill first (a user-level skill, kept outside this reposito
 
 ## Preview pane
 
-The workspace `.claude/launch.json` defines `soundscape-web` on port 5175, so it does not clash with elemental (5174) or another Vite app on 5173.
+The repo's `.claude/launch.json` defines `soundscape-web` on port 5175 and `soundscape-build` (port 4184) for the production build. 5175 is used so it does not clash with elemental (5174) or another Vite app on 5173.
 
 ## Gotchas
 
@@ -37,7 +37,7 @@ The workspace `.claude/launch.json` defines `soundscape-web` on port 5175, so it
 - Detection changes are scored on both sets: GuitarSet for the gate, the synthetic set to catch regressions.
 - Tuning scripts that sweep detector parameters belong in the scratchpad, not the repo; record the sweep's outcome in the ADR.
 - `@tonejs/midi` is a CommonJS bundle: under Node's ESM loader only `default` exists, under Vite the named `Midi`. Import it as `* as` and take whichever is present (see `src/core/midi.ts`); a plain `import { Midi }` breaks `npm run eval`.
-- `.claude/launch.json` is at the workspace level, so `preview_start` from this repo can't find `soundscape-web`. For a quick screenshot, run `npx vite preview --port 4176 --strictPort` in the background after `npm run test:e2e` has built `dist/`, then drive it with a scratch Playwright script.
+- For a look at the production build, start `soundscape-build` with the preview tool.
 - The `midi` analyzer in `npm run eval` writes each synthetic piece to MIDI starting on its first beat and shifts results back by `LEAD_IN_SECONDS`; it only works on the synthetic set.
 - Print styles: Chrome applies `justify-items` to block layout too, so `.shell`'s `justify-items: center` shrinks block children to their content. The print CSS resets it; check print layout with `page.emulateMedia({ media: 'print' })` and `page.pdf()` in a scratch Playwright script (import `node_modules/playwright/index.mjs` by absolute path).
 - `@tonejs/midi` 2.0.28 writes key signatures with the wrong offset (C major as 14 sharps); don't push to `header.keySignatures` when writing files.

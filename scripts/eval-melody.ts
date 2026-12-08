@@ -69,7 +69,7 @@ interface BrowserWorker {
 }
 declare const Worker: new (url: string, options: { type: 'module' }) => BrowserWorker;
 
-const PORT = 4177;
+const PORT = 4182;
 const GPU_FLAGS = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
 const GUITARSET = 'realset/guitarset';
 
