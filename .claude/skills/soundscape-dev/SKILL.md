@@ -11,7 +11,7 @@ Node 24+ must be on PATH.
 
 ## Shared know-how
 
-Load the `web-stack` skill first (user-level, `~/.claude/skills/web-stack/SKILL.md`; it is not part of this repository). It covers Node on PATH, lint, formatting, commit hooks, Vite, the preview pane and Playwright. This file holds only what is particular to soundscape.
+Load the `web-stack` skill first (a user-level skill, kept outside this repository). It covers Node on PATH, lint, formatting, commit hooks, Vite, the preview pane and Playwright. This file holds only what is particular to soundscape.
 
 ## Commands
 
