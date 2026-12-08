@@ -1,14 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { heardClicks, RECORD_STARTS, type Start } from './clicks.ts';
 
-// Records each oscillator start and each tick worklet the page creates.
-const RECORD = `
-  window.__starts = [];
+// Records each oscillator start (./clicks.ts) and each tick worklet the page creates.
+const RECORD = `${RECORD_STARTS}
   window.__worklets = 0;
-  const start = OscillatorNode.prototype.start;
-  OscillatorNode.prototype.start = function (when = 0) {
-    window.__starts.push([when, this.context.currentTime, this.frequency.value]);
-    return start.call(this, when);
-  };
   if (window.AudioWorkletNode) {
     const Native = window.AudioWorkletNode;
     window.AudioWorkletNode = class extends Native {
@@ -23,8 +18,6 @@ const RECORD = `
 // A browser without AudioWorklet: the scheduler falls back to its timer.
 const NO_WORKLET = `delete window.AudioWorkletNode;`;
 
-type Start = [when: number, now: number, frequency: number];
-
 /** Plays the sample with the click on for three seconds; returns the BPM and the click starts. */
 async function playClicks(page: Page): Promise<{ bpm: number; starts: Start[] }> {
   await page.goto('/');
@@ -38,7 +31,8 @@ async function playClicks(page: Page): Promise<{ bpm: number; starts: Start[] }>
   await page.waitForTimeout(3_000);
   await practice.getByRole('button', { name: 'Pause' }).click();
   const starts = (await page.evaluate('window.__starts')) as Start[];
-  return { bpm, starts: starts.filter(([, , f]) => f === 1000 || f === 1500) };
+  // Heard clicks only: a re-sync just after Play cancels the queued clicks and queues them again.
+  return { bpm, starts: heardClicks(starts) };
 }
 
 /** One click per beat, each queued ahead of its time, a beat apart. */

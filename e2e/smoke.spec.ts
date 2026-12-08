@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { heardClicks, RECORD_STARTS, type Start } from './clicks.ts';
 
 test('the app loads', async ({ page }) => {
   await page.goto('/');
@@ -287,18 +288,6 @@ test('the sample plays at half speed', async ({ page }) => {
   expect((await media()).rate).toBe(1);
 });
 
-/** Records every oscillator start as `[when, context.currentTime at the call, frequency]`. */
-const RECORD_STARTS = `
-  window.__starts = [];
-  const start = OscillatorNode.prototype.start;
-  OscillatorNode.prototype.start = function (when = 0) {
-    window.__starts.push([when, this.context.currentTime, this.frequency.value]);
-    return start.call(this, when);
-  };
-`;
-
-type Start = [when: number, now: number, frequency: number];
-
 /**
  * The engine clamps starts to the context time read at the top of its tick; the audio thread can
  * move that clock on by a render quantum or two (2.7 ms each at 48 kHz) before `start()` runs.
@@ -330,7 +319,8 @@ test('the sample plays a click on the beats', async ({ page }) => {
   const toggle = practice.getByRole('button', { name: 'Click', exact: true });
   const play = practice.getByRole('button', { name: 'Play' });
   const pause = practice.getByRole('button', { name: 'Pause' });
-  const starts = () => page.evaluate('window.__starts') as Promise<Start[]>;
+  // Heard clicks only: a re-sync cancels queued clicks and queues them again.
+  const starts = async () => heardClicks((await page.evaluate('window.__starts')) as Start[]);
   const clear = () => page.evaluate('window.__starts.length = 0');
 
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
