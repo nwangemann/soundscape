@@ -408,6 +408,9 @@ function tempoMap(marks: readonly { at: number; bpm: number }[]): (quarters: num
   for (const mark of sorted) {
     const last = segments.at(-1);
     if (!last) break;
+    // A mark that keeps the tempo (one played again in a repeat) starts no new segment, so the
+    // times don't pick up rounding from an extra step.
+    if (mark.bpm === last.bpm) continue;
     const time = last.time + ((mark.at - last.at) * 60) / last.bpm;
     if (Math.abs(mark.at - last.at) < EPSILON)
       segments[segments.length - 1] = { ...last, bpm: mark.bpm };

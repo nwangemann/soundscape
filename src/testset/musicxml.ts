@@ -36,16 +36,15 @@ function pitchXml(midi: number): Sound {
 }
 
 /**
- * Split events at bar lines into tied segments and write them as measures, moving between them
- * with `<backup>` and `<forward>`, the way notation programs write several voices in one part.
+ * Split events at bar lines into tied segments and write each bar's measure content, moving
+ * between them with `<backup>` and `<forward>`, the way notation programs write several voices
+ * in one part.
  */
-function partXml(
-  id: string,
+function barContents(
   events: readonly { start: number; end: number; sound: Sound; dynamics: number }[],
   bar: number,
   bars: number,
-  header: string,
-): string {
+): string[] {
   const byBar: Segment[][] = Array.from({ length: bars }, () => []);
   for (const e of events) {
     for (let at = e.start; at < e.end; ) {
@@ -62,9 +61,9 @@ function partXml(
       at = end;
     }
   }
-  const measures = byBar.map((segments, b) => {
+  return byBar.map((segments) => {
     let cursor = 0;
-    let xml = b === 0 ? header : '';
+    let xml = '';
     for (const s of segments.toSorted((x, y) => x.start - y.start)) {
       if (s.start > cursor) xml += `<forward><duration>${s.start - cursor}</duration></forward>`;
       if (s.start < cursor) xml += `<backup><duration>${cursor - s.start}</duration></backup>`;
@@ -74,21 +73,78 @@ function partXml(
       cursor = s.end;
     }
     if (cursor < bar) xml += `<forward><duration>${bar - cursor}</duration></forward>`;
-    return `<measure number="${b + 1}">${xml}</measure>`;
+    return xml;
   });
-  return `<part id="${id}">${measures.join('\n')}</part>`;
+}
+
+/** A written measure: the bar it holds, and barlines before and after its content. */
+interface WrittenBar {
+  readonly bar: number;
+  readonly left: string;
+  readonly right: string;
+}
+
+const FORWARD = '<barline location="left"><repeat direction="forward"/></barline>';
+const endingStart = (n: number) =>
+  `<barline location="left"><ending number="${n}" type="start"/></barline>`;
+
+/**
+ * Fold a played run of bars into repeats, as a copyist would: where a span of at least two bars
+ * comes straight back, it is written once between repeat barlines; where it comes back with only
+ * its last bar changed, that bar becomes a first ending and the changed one a second ending.
+ * Longest spans first. Reading the result in played order gives back every bar.
+ */
+function foldRepeats(same: (a: number, b: number) => boolean, bars: number): WrittenBar[] {
+  const written: WrittenBar[] = [];
+  let i = 0;
+  while (i < bars) {
+    let folded = false;
+    for (let length = Math.floor((bars - i) / 2); length >= 2 && !folded; length--) {
+      let prefix = 0;
+      while (prefix < length && same(i + prefix, i + length + prefix)) prefix++;
+      if (prefix < length - 1) continue;
+      for (let k = 0; k < length; k++) {
+        const lastOfSpan = k === length - 1;
+        const volta = lastOfSpan && prefix === length - 1;
+        written.push({
+          bar: i + k,
+          left: (k === 0 ? FORWARD : '') + (volta ? endingStart(1) : ''),
+          right: lastOfSpan
+            ? `<barline location="right">${volta ? '<ending number="1" type="stop"/>' : ''}<repeat direction="backward"/></barline>`
+            : '',
+        });
+      }
+      if (prefix === length - 1) {
+        written.push({
+          bar: i + 2 * length - 1,
+          left: endingStart(2),
+          right: '<barline location="right"><ending number="2" type="discontinue"/></barline>',
+        });
+      }
+      i += 2 * length;
+      folded = true;
+    }
+    if (!folded) {
+      written.push({ bar: i, left: '', right: '' });
+      i++;
+    }
+  }
+  return written;
 }
 
 /**
  * Write an arrangement as an uncompressed MusicXML score at a steady `bpm` in `beatsPerBar`/4:
  * pitched notes in one part, drums as unpitched notes in a second, notes crossing a bar line tied.
- * Everything moves `offset` seconds earlier, as in `midiFromArrangement`.
+ * Everything moves `offset` seconds earlier, as in `midiFromArrangement`. With `repeats`, bars
+ * that come straight back are written once between repeat barlines, with first and second
+ * endings where only the last bar changes (see `foldRepeats`).
  */
 export function musicXmlFromArrangement(
   arrangement: Arrangement,
   bpm: number,
   beatsPerBar: number,
   offset = 0,
+  options: { readonly repeats?: boolean } = {},
 ): string {
   const ticks = (seconds: number) =>
     Math.max(0, Math.round(((seconds - offset) * bpm * DIVISIONS) / 60));
@@ -111,8 +167,18 @@ export function musicXmlFromArrangement(
   const header =
     `<attributes><divisions>${DIVISIONS}</divisions><time><beats>${beatsPerBar}</beats><beat-type>4</beat-type></time></attributes>` +
     `<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome></direction-type><sound tempo="${bpm}"/></direction>`;
-  const parts = [partXml('P1', notes, bar, bars, header)];
-  if (drums.length > 0) parts.push(partXml('P2', drums, bar, bars, header));
+  const contents = [barContents(notes, bar, bars)];
+  if (drums.length > 0) contents.push(barContents(drums, bar, bars));
+  const written = options.repeats
+    ? foldRepeats((a, b) => contents.every((c) => c[a] === c[b]), bars)
+    : Array.from({ length: bars }, (_, b) => ({ bar: b, left: '', right: '' }));
+  const parts = contents.map((content, i) => {
+    const measures = written.map(
+      (w, n) =>
+        `<measure number="${n + 1}">${w.left}${n === 0 ? header : ''}${content[w.bar] ?? ''}${w.right}</measure>`,
+    );
+    return `<part id="P${i + 1}">${measures.join('\n')}</part>`;
+  });
   const partList = parts
     .map((_, i) => `<score-part id="P${i + 1}"><part-name>${i ? 'Drums' : 'Keys'}</part-name></score-part>`)
     .join('');

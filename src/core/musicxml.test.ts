@@ -130,6 +130,59 @@ describe('readMusicXml', () => {
     expect(read.beatsPerBar).toBe(piece.beatsPerBar);
     expect(read.downbeats?.[1]).toBeCloseTo((60 / piece.bpm) * piece.beatsPerBar, 6);
   });
+
+  it('reads every test piece written with repeats exactly as written out', () => {
+    let folded = 0;
+    for (const piece of PIECES) {
+      const arrangement = arrange(piece, expandPiece(piece));
+      const plain = musicXmlFromArrangement(arrangement, piece.bpm, piece.beatsPerBar);
+      const repeats = musicXmlFromArrangement(arrangement, piece.bpm, piece.beatsPerBar, 0, {
+        repeats: true,
+      });
+      if (repeats.includes('direction="backward"')) folded++;
+      expect(repeats.length, piece.id).toBeLessThanOrEqual(plain.length);
+      expect(readMusicXml(repeats), piece.id).toEqual(readMusicXml(plain));
+    }
+    expect(folded).toBeGreaterThan(0);
+  });
+
+  it('folds a passage that comes back into repeats, and one with a new last bar into endings', () => {
+    const piece = PIECES.find((p) => p.id === 'cp-01-c-major-cadences');
+    if (!piece) throw new Error('missing piece');
+    const arrangement = arrange(piece, expandPiece(piece));
+    const bar = (60 / piece.bpm) * piece.beatsPerBar;
+    // The first bar's notes, cut at the bar line so no tie spills into the next bar.
+    const notes = arrangement.notes
+      .filter((n) => n.start < bar)
+      .map((n) => ({ ...n, duration: Math.min(n.duration, bar - n.start) }));
+    // Bars A B A B (plain repeat), then C D C E (first and second endings).
+    const shifted = (bars: readonly number[], midi = 0) =>
+      bars.flatMap((at) =>
+        notes.map((n) => ({ ...n, start: n.start + at * bar, midi: n.midi + midi })),
+      );
+    const xml = musicXmlFromArrangement(
+      {
+        ...arrangement,
+        notes: [
+          ...shifted([0, 2]),
+          ...shifted([1, 3], 2),
+          ...shifted([4, 6], 4),
+          ...shifted([5], 5),
+          ...shifted([7], 6),
+          ...shifted([8], 7),
+        ],
+        drums: [],
+      },
+      piece.bpm,
+      piece.beatsPerBar,
+      0,
+      { repeats: true },
+    );
+    expect(xml.match(/<measure /g)).toHaveLength(6);
+    expect(xml.match(/direction="backward"/g)).toHaveLength(2);
+    expect(xml).toContain('<ending number="2" type="start"/>');
+    expect(readMusicXml(xml).downbeats).toHaveLength(9);
+  });
 });
 
 /** One quarter-note measure in 1/4 at 120 BPM (half a second), its note named by `step`. */

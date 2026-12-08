@@ -23,4 +23,6 @@
 
 ## Consequences
 
-Repeated passages count twice in the key, chords, form and cadences, as they are heard. The played order is tested with hand-written marks; the reader's use of it and the evaluation follow in the same phase.
+Repeated passages count twice in the key, chords, form and cadences, as they are heard. The play order and the reader are tested with hand-written scores. `npm run eval -- --analyzer repeats` writes each synthetic piece with its returning passages folded into repeats and endings (20 of the 23 pieces fold, 6 with endings), reads it back and analyses it. It scores exactly as `--analyzer musicxml`, piece by piece: key exact 98.3%, close 99.8%, MajMin 99.9%, numerals 98.2%, cadence F 68.5%, beat F 99.3%, downbeat F 100%.
+
+Getting there exactly took one change to the tempo map. Measure 1 holds the opening tempo mark, so replaying it in a repeat added a tempo segment at the same tempo, and its extra rounding (about 10⁻¹⁴ s) moved one chord boundary in one piece. A tempo mark that keeps the current tempo now starts no new segment.

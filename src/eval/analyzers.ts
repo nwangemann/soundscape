@@ -19,7 +19,7 @@ import { referenceCadences, referenceNumerals } from './metrics.ts';
 export type Analyzer = (audio: Audio, truth: GroundTruth) => Analysis | Promise<Analysis>;
 
 /** The synthetic piece's arrangement as an uncompressed MusicXML score in its meter. */
-function pieceMusicXml(truth: GroundTruth, analyzer: string): string {
+function pieceMusicXml(truth: GroundTruth, analyzer: string, repeats = false): string {
   const piece = PIECES.find((p) => p.id === truth.id);
   if (!piece) {
     throw new Error(`The ${analyzer} analyzer needs a synthetic test piece, not ${truth.id}`);
@@ -29,6 +29,7 @@ function pieceMusicXml(truth: GroundTruth, analyzer: string): string {
     piece.bpm,
     piece.beatsPerBar,
     LEAD_IN_SECONDS,
+    { repeats },
   );
 }
 
@@ -81,6 +82,17 @@ export const ANALYZERS = {
     const bytes = await zipMxl(pieceMusicXml(truth, 'mxl'));
     return shiftAnalysis(analyzeScore(await readMxl(bytes)), LEAD_IN_SECONDS);
   },
+
+  /**
+   * MusicXML with repeats: the `musicxml` score with passages that come straight back written
+   * once between repeat barlines (first and second endings where only the last bar changes), so
+   * the reader has to expand them. Must score exactly as `musicxml`. Synthetic pieces only.
+   */
+  repeats: (_audio, truth) =>
+    shiftAnalysis(
+      analyzeScore(readMusicXml(pieceMusicXml(truth, 'repeats', true))),
+      LEAD_IN_SECONDS,
+    ),
 
   /** Copies the ground truth, so it must score 100%: a check on the harness itself. */
   oracle: (_audio, truth) => ({
