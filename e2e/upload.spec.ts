@@ -592,6 +592,43 @@ test('a MusicXML score is analysed from its notes and plays them back', async ({
   await expect(timeline.locator('audio')).toHaveAttribute('src', /^blob:/);
 });
 
+/** How many measures the first part of a MusicXML score writes. */
+const measures = (xml: Buffer) =>
+  xml
+    .toString()
+    .split('</part>')[0]
+    ?.match(/<measure /g)?.length;
+
+test('a MusicXML score with repeats is analysed and played as written out', async ({ page }) => {
+  const results = async (xml: Buffer) => {
+    await page.goto('/');
+    await page.getByLabel('Audio or score file').setInputFiles({
+      name: 'song.musicxml',
+      mimeType: 'application/vnd.recordare.musicxml+xml',
+      buffer: xml,
+    });
+    const header = page.getByRole('status', { name: 'Analysis results' });
+    await expect(header).toBeVisible({ timeout: 30_000 });
+    const timeline = page.getByRole('region', { name: 'Chord timeline' });
+    await expect(timeline.locator('audio')).toHaveAttribute('src', /^blob:/);
+    return {
+      header: await header.getByRole('definition').allTextContents(),
+      chords: await timeline
+        .getByRole('list', { name: 'Chords' })
+        .locator('.chord-name')
+        .allTextContents(),
+    };
+  };
+  const plain = renderMusicXmlClip('pop-01-g-axis');
+  const folded = renderMusicXmlClip('pop-01-g-axis', true);
+  expect(folded.xml.toString()).toContain('<repeat direction="backward"/>');
+  expect(measures(folded.xml)).toBeLessThan(measures(plain.xml) ?? 0);
+
+  const written = await results(plain.xml);
+  expect(written.chords.length).toBeGreaterThanOrEqual(8);
+  expect(await results(folded.xml)).toEqual(written);
+});
+
 /** An .mxl as notation programs write it: mimetype stored first, then the container, then the score. */
 async function mxl(score: Buffer, { encrypted = false } = {}) {
   const container =

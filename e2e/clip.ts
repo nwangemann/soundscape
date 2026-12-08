@@ -27,8 +27,11 @@ export function renderMidiClip(id: string) {
   return { piece, midi: Buffer.from(midi) };
 }
 
-/** The same piece as an uncompressed MusicXML score, starting on its first beat. */
-export function renderMusicXmlClip(id: string) {
+/**
+ * The same piece as an uncompressed MusicXML score, starting on its first beat; with `repeats`,
+ * passages that come straight back are written once between repeat barlines.
+ */
+export function renderMusicXmlClip(id: string, repeats = false) {
   const piece = PIECES.find((p) => p.id === id);
   if (!piece) throw new Error(`No test piece ${id}`);
   const truth = expandPiece(piece);
@@ -37,6 +40,7 @@ export function renderMusicXmlClip(id: string) {
     piece.bpm,
     piece.beatsPerBar,
     LEAD_IN_SECONDS,
+    { repeats },
   );
   return { piece, xml: Buffer.from(xml) };
 }
