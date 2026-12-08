@@ -593,7 +593,14 @@ export interface PieceScore {
   readonly downbeats?: BeatScore;
   /** Beats per bar; scored only where the tempo is right, since at double tempo it means something else. */
   readonly meter?: MeterScore;
+  /** The reported feel, where the beat can be heard; `correct` only where the truth has a feel. */
+  readonly feel?: FeelScore;
   readonly sections?: SectionScore;
+}
+
+export interface FeelScore {
+  readonly estimate: 'simple' | 'compound';
+  readonly correct?: boolean;
 }
 
 export interface MeterScore {
@@ -634,6 +641,13 @@ export function scorePiece(truth: GroundTruth, analysis: Analysis): PieceScore {
         meter: {
           estimate: analysis.beatsPerBar,
           correct: analysis.beatsPerBar === truth.beatsPerBar,
+        },
+      }),
+    ...(truth.beatAudible &&
+      analysis.feel !== undefined && {
+        feel: {
+          estimate: analysis.feel,
+          ...(truth.feel !== undefined && { correct: analysis.feel === truth.feel }),
         },
       }),
     ...(truth.sections &&
@@ -684,6 +698,16 @@ export interface Summary {
   readonly downbeats?: { readonly fMeasure: number; readonly pieces: number };
   /** Share of pieces with the right beats per bar, over those at the right tempo. */
   readonly meter?: { readonly correct: number; readonly pieces: number };
+  /**
+   * The feel over pieces with an audible beat that report one: how many read compound, and the
+   * share right over those whose truth has a feel (`labelled`).
+   */
+  readonly feel?: {
+    readonly pieces: number;
+    readonly compound: number;
+    readonly correct?: number;
+    readonly labelled: number;
+  };
   /** Mean section scores over the pieces annotated with a form. */
   readonly sections?: {
     readonly boundaryF: readonly [number, number];
@@ -742,6 +766,8 @@ export function summarize(scores: readonly PieceScore[]): Summary {
   ) as Record<BeatLevel, number>;
   const downbeats = scores.flatMap((s) => (s.downbeats ? [s.downbeats] : []));
   const meters = scores.flatMap((s) => (s.meter ? [s.meter] : []));
+  const feels = scores.flatMap((s) => (s.feel ? [s.feel] : []));
+  const labelledFeels = feels.filter((f) => f.correct !== undefined);
   const sections = scores.flatMap((s) => (s.sections ? [s.sections] : []));
   return {
     pieces: scores.length,
@@ -808,6 +834,16 @@ export function summarize(scores: readonly PieceScore[]): Summary {
     }),
     ...(downbeats.length > 0 && {
       downbeats: { fMeasure: mean(downbeats, (b) => b.fMeasure), pieces: downbeats.length },
+    }),
+    ...(feels.length > 0 && {
+      feel: {
+        pieces: feels.length,
+        compound: feels.filter((f) => f.estimate === 'compound').length,
+        labelled: labelledFeels.length,
+        ...(labelledFeels.length > 0 && {
+          correct: mean(labelledFeels, (f) => (f.correct ? 1 : 0)),
+        }),
+      },
     }),
     ...(meters.length > 0 && {
       meter: { correct: mean(meters, (m) => (m.correct ? 1 : 0)), pieces: meters.length },

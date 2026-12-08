@@ -1,6 +1,6 @@
 // Score an analyzer on the rendered test set: key, chords (MajMin WCSR), numerals, cadences,
-// tempo, beats, downbeats and meter, sections and speed.
-// Usage: npm run eval [-- --analyzer core|oracle|bars44|constant|midi|musicxml|mxl] [--set testset] [--json results.json]
+// tempo, beats, downbeats, meter and feel, sections and speed.
+// Usage: npm run eval [-- --analyzer core|oracle|bars44|constant|midi|musicxml|mxl|repeats] [--set testset] [--json results.json]
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -120,6 +120,7 @@ const header = [
   padLeft('level', 11),
   padLeft('dbF', 7),
   padLeft('bar', 4),
+  padLeft('feel', 4),
   padLeft('sec3', 7),
   padLeft('time', 7),
 ].join('  ');
@@ -142,6 +143,7 @@ for (const { id, score, analysisSeconds } of rows) {
       padLeft(score.beatLevel ? LEVEL_NAMES[score.beatLevel.level] : '—', 11),
       padLeft(percent(score.downbeats?.fMeasure), 7),
       padLeft(score.meter ? String(score.meter.estimate) : '—', 4),
+      padLeft(score.feel ? (score.feel.estimate === 'compound' ? '3' : '2') : '—', 4),
       padLeft(percent(score.sections?.boundaryF[1]), 7),
       padLeft(`${analysisSeconds.toFixed(2)}s`, 7),
     ].join('  '),
@@ -158,6 +160,13 @@ const describe = (summary: Summary) =>
     ...(summary.downbeats
       ? [
           `downbeat F ${percent(summary.downbeats.fMeasure)} · meter ${percent(summary.meter?.correct)} over ${summary.meter?.pieces ?? 0} pieces at the right tempo`,
+        ]
+      : []),
+    ...(summary.feel
+      ? [
+          summary.feel.correct === undefined
+            ? `feel: ${summary.feel.compound} of ${summary.feel.pieces} pieces read compound`
+            : `feel ${percent(summary.feel.correct)} over ${summary.feel.labelled} pieces (${summary.feel.compound} of ${summary.feel.pieces} read compound)`,
         ]
       : []),
     ...(summary.sections

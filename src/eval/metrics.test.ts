@@ -439,3 +439,37 @@ describe('scoreSections', () => {
     expect(scorePiece(plain, ANALYZERS.oracle(audio, plain)).sections).toBeUndefined();
   });
 });
+
+describe('feel score', () => {
+  const truth = { ...truthOf([{ key: 'C major', chords: 'I IV V I' }]), beatAudible: true };
+
+  it('leaves the feel unscored where the beat cannot be heard', () => {
+    expect(scorePiece({ ...truth, beatAudible: false }, { feel: 'simple' }).feel).toBeUndefined();
+  });
+
+  it('scores the reported feel against the truth, and summarizes what read compound', () => {
+    const right = scorePiece(truth, { feel: 'simple' });
+    const wrong = scorePiece(truth, { feel: 'compound' });
+    expect(right.feel).toEqual({ estimate: 'simple', correct: true });
+    expect(wrong.feel).toEqual({ estimate: 'compound', correct: false });
+    expect(scorePiece(truth, {}).feel).toBeUndefined();
+    expect(summarize([right, wrong]).feel).toEqual({
+      pieces: 2,
+      compound: 1,
+      labelled: 2,
+      correct: 0.5,
+    });
+  });
+
+  it('counts the feel of recordings without a feel label, unscored', () => {
+    const { feel: _, ...unlabelled } = truth;
+    const score = scorePiece(unlabelled, { feel: 'compound' });
+    expect(score.feel).toEqual({ estimate: 'compound' });
+    expect(summarize([score]).feel).toEqual({ pieces: 1, compound: 1, labelled: 0 });
+  });
+
+  it('gives a 12/8 piece a compound truth', () => {
+    const piece = PIECES.find((p) => p.subdivision === 3);
+    expect(piece && expandPiece(piece).feel).toBe('compound');
+  });
+});

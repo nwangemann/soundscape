@@ -133,7 +133,8 @@ function foldRepeats(same: (a: number, b: number) => boolean, bars: number): Wri
 }
 
 /**
- * Write an arrangement as an uncompressed MusicXML score at a steady `bpm` in `beatsPerBar`/4:
+ * Write an arrangement as an uncompressed MusicXML score at a steady `bpm` in `beatsPerBar`/4, or
+ * with `subdivision: 3` in the compound meter of as many dotted beats (12/8 for four):
  * pitched notes in one part, drums as unpitched notes in a second, notes crossing a bar line tied.
  * Everything moves `offset` seconds earlier, as in `midiFromArrangement`. With `repeats`, bars
  * that come straight back are written once between repeat barlines, with first and second
@@ -144,10 +145,13 @@ export function musicXmlFromArrangement(
   bpm: number,
   beatsPerBar: number,
   offset = 0,
-  options: { readonly repeats?: boolean } = {},
+  options: { readonly repeats?: boolean; readonly subdivision?: 2 | 3 } = {},
 ): string {
+  // Positions count quarter notes; a compound beat (12/8) is a dotted quarter, three eighths.
+  const compound = options.subdivision === 3;
+  const quarterBpm = compound ? bpm * 1.5 : bpm;
   const ticks = (seconds: number) =>
-    Math.max(0, Math.round(((seconds - offset) * bpm * DIVISIONS) / 60));
+    Math.max(0, Math.round(((seconds - offset) * quarterBpm * DIVISIONS) / 60));
   const dynamics = (velocity: number) => Number(((velocity * 127 * 100) / 90).toFixed(2));
   const notes = arrangement.notes.map((n) => ({
     start: ticks(n.start),
@@ -161,12 +165,12 @@ export function musicXmlFromArrangement(
     sound: '<unpitched><display-step>C</display-step><display-octave>5</display-octave></unpitched>',
     dynamics: dynamics(d.velocity),
   }));
-  const bar = beatsPerBar * DIVISIONS;
+  const bar = compound ? (beatsPerBar * 3 * DIVISIONS) / 2 : beatsPerBar * DIVISIONS;
   const last = Math.max(1, ...notes.map((n) => n.end), ...drums.map((d) => d.end));
   const bars = Math.ceil(last / bar);
   const header =
-    `<attributes><divisions>${DIVISIONS}</divisions><time><beats>${beatsPerBar}</beats><beat-type>4</beat-type></time></attributes>` +
-    `<direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${bpm}</per-minute></metronome></direction-type><sound tempo="${bpm}"/></direction>`;
+    `<attributes><divisions>${DIVISIONS}</divisions><time><beats>${compound ? beatsPerBar * 3 : beatsPerBar}</beats><beat-type>${compound ? 8 : 4}</beat-type></time></attributes>` +
+    `<direction><direction-type><metronome><beat-unit>quarter</beat-unit>${compound ? '<beat-unit-dot/>' : ''}<per-minute>${bpm}</per-minute></metronome></direction-type><sound tempo="${quarterBpm}"/></direction>`;
   const contents = [barContents(notes, bar, bars)];
   if (drums.length > 0) contents.push(barContents(drums, bar, bars));
   const written = options.repeats

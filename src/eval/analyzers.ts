@@ -29,7 +29,7 @@ function pieceMusicXml(truth: GroundTruth, analyzer: string, repeats = false): s
     piece.bpm,
     piece.beatsPerBar,
     LEAD_IN_SECONDS,
-    { repeats },
+    { repeats, ...(piece.subdivision && { subdivision: piece.subdivision }) },
   );
 }
 
@@ -63,6 +63,7 @@ export const ANALYZERS = {
       piece.bpm,
       LEAD_IN_SECONDS,
       piece.beatsPerBar,
+      piece.subdivision,
     );
     return shiftAnalysis(analyzeScore(readMidi(bytes)), LEAD_IN_SECONDS);
   },

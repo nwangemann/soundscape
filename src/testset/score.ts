@@ -89,6 +89,11 @@ export interface GroundTruth {
    * are not scored on such pieces.
    */
   readonly beatAudible: boolean;
+  /**
+   * How the beat divides: `compound` for a piece in 12/8 and the like (`subdivision: 3`), else
+   * `simple`. Absent for real recordings, which carry no such label.
+   */
+  readonly feel?: 'simple' | 'compound';
   readonly duration: number;
   readonly beats: readonly number[];
   readonly downbeats: readonly number[];
@@ -158,6 +163,7 @@ export function expandPiece(piece: Piece): GroundTruth {
     bpm: piece.bpm,
     beatsPerBar: piece.beatsPerBar,
     beatAudible: piece.texture !== 'block' || piece.drums,
+    feel: piece.subdivision === 3 ? 'compound' : 'simple',
     duration: LEAD_IN_SECONDS + beat * beatSeconds + TAIL_SECONDS,
     beats,
     downbeats: beats.filter((_, i) => i % piece.beatsPerBar === 0),

@@ -11,8 +11,9 @@ const DRUM_KEYS: Readonly<Record<DrumKind, number>> = { kick: 36, snare: 38, hat
 
 /**
  * Write an arrangement as a Standard MIDI File at a steady `bpm`: pitched notes on channel 1 and
- * drums on channel 10 (General MIDI percussion), in `beatsPerBar`/4 time (no time signature when it
- * is not given). Everything moves
+ * drums on channel 10 (General MIDI percussion), in `beatsPerBar`/4 time, or with `subdivision` 3
+ * in the compound meter of as many dotted beats (12/8 for four), its tempo in quarter notes (no
+ * time signature when `beatsPerBar` is not given). Everything moves
  * `offset` seconds earlier, so a piece that starts after a lead-in starts on the file's first beat
  * and bar, as MIDI files do.
  */
@@ -21,11 +22,17 @@ export function midiFromArrangement(
   bpm: number,
   offset = 0,
   beatsPerBar?: number,
+  subdivision: 2 | 3 = 2,
 ): Uint8Array<ArrayBuffer> {
   const midi = new Midi();
-  midi.header.setTempo(bpm);
+  // MIDI tempo counts quarter notes; a compound beat (12/8) is a dotted quarter.
+  const compound = subdivision === 3;
+  midi.header.setTempo(compound ? bpm * 1.5 : bpm);
   if (beatsPerBar !== undefined) {
-    midi.header.timeSignatures.push({ ticks: 0, timeSignature: [beatsPerBar, 4] });
+    midi.header.timeSignatures.push({
+      ticks: 0,
+      timeSignature: compound ? [beatsPerBar * 3, 8] : [beatsPerBar, 4],
+    });
     midi.header.update();
   }
   const track = midi.addTrack();
