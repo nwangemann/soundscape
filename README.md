@@ -93,6 +93,16 @@ The evaluations on real recordings (GuitarSet, the Free Music Archive mixes and 
 - [Changelog](CHANGELOG.md)
 - [How it was built with an AI agent](docs/ai-workflow.md)
 
+## Data
+
+| Source                                                                | What the app uses it for                                                          | Terms                                 |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------- |
+| [GuitarSet](https://doi.org/10.5281/zenodo.3371780)                   | One 33 s take ships as the sample recording; the full set is used for evaluations | CC BY 4.0, credited beside the button |
+| [Basic Pitch](https://github.com/spotify/basic-pitch) model (Spotify) | Melody transcription, run in the browser                                          | Apache 2.0                            |
+| [Free Music Archive](https://freemusicarchive.org/), five tracks      | Evaluations only; not committed or shipped                                        | CC BY 4.0, each credited              |
+
+The app analyses your own files on your device and calls no API; evaluation data is downloaded locally by scripts. Details are in [docs/data-sources.md](docs/data-sources.md), credits in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## Licence
 
 MIT. Third-party data and assets are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
