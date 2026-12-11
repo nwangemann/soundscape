@@ -12,3 +12,4 @@ Web Audio, Vite and any theory or audio library change between versions. Do not 
 - No AGPL or non-commercial dependencies (for example essentia.js, madmom models).
 - The app uploads nothing and makes no runtime API calls.
 - Every data source goes in `docs/data-sources.md`, every dependency in `docs/dependencies.md`, every bundled asset in `THIRD_PARTY_NOTICES.md`.
+- `README.md` is the front page, for visitors and users only: what the project is, what it does, how to use and run it, data credits, known limits in a user's words, docs links, licence. Checks, tests, CI, release steps, upkeep scripts, debug flags, repository layout, and anything about agents, plans or how something was verified go in `docs/development.md`, never in the README. `docs:check` enforces it: fix the README, do not loosen the check.

@@ -28,7 +28,7 @@ The app uploads nothing and makes no API calls. Decoding, analysis and the melod
 
 ## How well it works
 
-The detectors (key profiles, chroma, chord templates, beat tracking, section finding) are written in this repository, not taken from a library, and every change to them is measured. `npm run eval` scores them on two sets: a synthetic set rendered from known progressions, with exact ground truth, and GuitarSet, 180 real takes of solo acoustic guitar with expert annotations.
+The detectors (key profiles, chroma, chord templates, beat tracking, section finding) are written in this repository, not taken from a library, and every change to them is measured. They are scored on two sets: a synthetic set rendered from known progressions, with exact ground truth, and GuitarSet, 180 real takes of solo acoustic guitar with expert annotations.
 
 | Measure                                  | Synthetic set | GuitarSet |
 | ---------------------------------------- | ------------- | --------- |
@@ -48,7 +48,7 @@ Known limits, stated plainly:
 - Real recordings are harder than synthetic ones. About a quarter of chord time on solo guitar is wrong, which is why the app shades uncertain chords and makes every chord correctable.
 - Bars depend on the beats. On real recordings about half the bar starts are right (nearly nine in ten where the beats are right); the app says when bars are a guess and lets you set them.
 - Fast jazz is often read at half its tempo, and a waltz with an accent every third eighth note could be read as 6/8; jazz and funk chords score lower than rock and pop.
-- Dense full-band mixes have not been scored yet: five Creative Commons mixes are set up for evaluation and await hand labels.
+- Dense full-band mixes have not been scored yet.
 - Short loops (`analyzeLoop` in `src/core`, for a recorded loop rather than a whole song) get the key exact or closely related about four times in five at 2 and 4 bars and nine in ten at 8 bars on GuitarSet. A two-bar cut from the middle of a song often does not show the song's key; loops played as loops, from their first chord, do much better.
 - The melody lane needs graphics acceleration (WebGL) and works best on one instrument or a clear lead.
 
@@ -72,17 +72,6 @@ npm run dev
 
 Then open http://localhost:5173.
 
-## Test and evaluate
-
-```bash
-npm run check      # types, lint, formatting, unit tests, docs
-npm run test:e2e   # production build in headless Chromium
-npm run testset    # render the synthetic test set to testset/
-npm run eval       # score the analysis on it
-```
-
-The evaluations on real recordings (GuitarSet, the Free Music Archive mixes and the melody) need downloaded data; see [docs/data-sources.md](docs/data-sources.md).
-
 ## Docs
 
 - [Architecture](docs/architecture.md)
@@ -91,6 +80,7 @@ The evaluations on real recordings (GuitarSet, the Free Music Archive mixes and 
 - [Dependencies](docs/dependencies.md)
 - [Data sources](docs/data-sources.md)
 - [Changelog](CHANGELOG.md)
+- [Development: checks and evaluation](docs/development.md)
 - [How it was built with an AI agent](docs/ai-workflow.md)
 
 ## Data
